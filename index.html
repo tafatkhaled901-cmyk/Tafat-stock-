@@ -5508,6 +5508,14 @@ let scanRejectUntil = 0;
 let scanWatchdogTimer = null;
 let scanLastTickAt = 0;
 
+// Liste de secours, utilisée seulement si le navigateur n'expose pas
+// BarcodeDetector.getSupportedFormats(). Volontairement large.
+const SCAN_FORMATS_FALLBACK = [
+  'code_128', 'code_39', 'code_93', 'codabar', 'itf',
+  'ean_13', 'ean_8', 'upc_a', 'upc_e',
+  'qr_code', 'data_matrix', 'pdf417', 'aztec'
+];
+
 const FIELD_LABELS = {
   recProd:     'PRODUCTO',
   recNum:      'N° LOTE',
@@ -5524,6 +5532,10 @@ const FIELD_LABELS = {
 
 };
 
+// Ces expressions ne REJETTENT plus rien : elles servent uniquement à aiguiller
+// automatiquement un code vers le bon champ quand une même étiquette porte
+// plusieurs codes (produit + lote). Un code qui ne correspond à aucune d'elles
+// est malgré tout accepté, dans le champ demandé à l'écran (voir handleCodesFound).
 const FIELD_VALIDATORS = {
   recProd:     { regex: /^[A-Z]{1,6}\d{1,3}(\.\d+)?[A-Z0-9]{0,6}-\d{2,4}\/\d{2,4}$/, msg: 'Formato: FL8-321/214' },
   recNum:      { regex: /^\d{11}[A-Z]$/, msg: 'Formato: 11 dígitos + 1 letra (ej: 22325100518C)' },
@@ -5613,11 +5625,25 @@ async function startCamera() {
     await video.play();
 
     if ('BarcodeDetector' in window) {
-      // Uniquement Code 128 et Code 39 (formats réellement utilisés sur ces étiquettes).
-      // EAN-13, QR, Data Matrix, etc. sont volontairement exclus pour éviter les faux positifs.
-      scanDetector = new BarcodeDetector({
-        formats: ['code_128', 'code_39', 'code_93', 'codabar', 'itf', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code', 'data_matrix']
-      });
+      // L'application doit accepter N'IMPORTE QUELLE étiquette, quel que soit le
+      // fournisseur. On demande donc au navigateur la liste complète des formats
+      // qu'il sait lire (Code 128/39/93, Codabar, ITF, EAN-8/13, UPC-A/E, QR,
+      // Data Matrix, PDF417, Aztec...) au lieu de figer une liste dans le code.
+      let formats = SCAN_FORMATS_FALLBACK;
+      try {
+        if (typeof BarcodeDetector.getSupportedFormats === 'function') {
+          const supported = await BarcodeDetector.getSupportedFormats();
+          if (Array.isArray(supported) && supported.length) {
+            formats = supported.filter(f => f !== 'unknown');
+          }
+        }
+      } catch (e) { /* pas de getSupportedFormats : on garde la liste de secours */ }
+
+      try {
+        scanDetector = new BarcodeDetector({ formats });
+      } catch (e) {
+        scanDetector = new BarcodeDetector(); // dernier recours : réglages par défaut
+      }
       updateScanStatus();
       scanRunning = true;
       detectLoop();
@@ -5671,22 +5697,39 @@ function detectLoop() {
 // Cela évite le problème où 2 codes sont visibles simultanément a l'écran mais le
 // detector ne "voit" toujours que le même, bloquant la progression vers le 2e champ.
 function handleCodesFound(codes) {
-  for (const code of codes) {
-    if (scanFoundCodes[code]) continue;
-    let matched = false;
-    for (let i = 0; i < scanTargetQueue.length; i++) {
-      const field = scanTargetQueue[i];
+  const nouveaux = (codes || []).filter(c => c && !scanFoundCodes[c]);
+  if (!nouveaux.length) return;
+
+  // ── Passe 1 : aiguillage automatique ──
+  // Un code dont le contenu correspond au format attendu d'un champ y va
+  // directement. C'est ce qui permet, sur une étiquette portant à la fois le
+  // produit et le lote, de remplir les deux champs d'un seul cadrage sans
+  // risque d'inversion.
+  const restants = [];
+  for (const code of nouveaux) {
+    let place = false;
+    for (const field of scanTargetQueue.slice()) {
       const validator = FIELD_VALIDATORS[field];
       if (validator && validator.regex.test(code)) {
         acceptCode(field, code);
-        matched = true;
+        place = true;
         break;
       }
     }
-    if (!matched) {
-      const fieldLibre = scanTargetQueue.find(f => !FIELD_VALIDATORS[f]);
-      if (fieldLibre) acceptCode(fieldLibre, code);
-    }
+    if (!place) restants.push(code);
+  }
+
+  // ── Passe 2 : acceptation universelle ──
+  // Un code qui ne ressemble à aucun format connu n'est plus ignoré : il est
+  // affecté au champ actuellement demandé à l'écran (celui qu'annonce
+  // updateScanStatus). Quand plusieurs champs restent à remplir, on n'en
+  // accepte qu'UN par image : l'opérateur vise un code à la fois et garde
+  // ainsi la maîtrise de l'ordre produit / lote.
+  for (const code of restants) {
+    const field = scanTargetQueue[0];
+    if (!field) break;
+    acceptCode(field, code);
+    if (scanTargetQueue.length > 0) break;
   }
 }
 
@@ -5812,10 +5855,20 @@ function closeScanner() {
 }
 
 function validateManualScan() {
-  const val = document.getElementById('scanManualInp').value.trim();
+  const inp = document.getElementById('scanManualInp');
+  const val = (inp.value || '').trim();
   if (!val) return;
-  scanRunning = false;
-  handleCodeFound(val);
+
+  // Correction : cette fonction appelait handleCodeFound() (au singulier), qui
+  // n'existe nulle part — la saisie manuelle levait une ReferenceError et ne
+  // faisait donc strictement rien. C'est pourtant le recours quand la caméra
+  // n'arrive pas à lire une étiquette abîmée.
+  const avant = scanTargetQueue.length;
+  handleCodesFound([val]);
+  inp.value = '';
+  if (scanTargetQueue.length === avant) {
+    updateScanStatus('⚠️ Código ya registrado en este escaneo');
+  }
 }
 
 

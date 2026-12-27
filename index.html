@@ -3451,20 +3451,20 @@ function renderCasse() {
   document.getElementById('casseList').innerHTML = html;
 }
 
-function saveCasse() {
+async function saveCasse() {
   const num = document.getElementById('casseNum').value.trim();
   const qty = parseInt(document.getElementById('casseQty').value) || 1;
   const prodScanned = document.getElementById('casseProd').value.trim();
 
   if (!num) { alert('Por favor ingrese o escanee el N° de lote'); return; }
 
-  // ⛔ Lote déjà sorti
+  // Lote déjà sorti : la casse (transport, client) est notée après
+  // confirmation. Le stock ne bouge pas, une caisse sortie compte zéro.
+  // Un lote retiré à la main reste bloqué : il n'est parti nulle part.
   const lote = getLote(num);
   const sortie = lote && lote.cierre;
-  if (sortie) {
-    const tipo = sortie.tipo || 'Salida';
-    const dest = sortie.pedido ? 'Pedido ' + sortie.pedido : (sortie.client || '');
-    alert('⛔ OPERACIÓN BLOQUEADA\n\nEl lote ' + num + ' ya fue retirado del stock.\nTipo: ' + tipo + (dest ? ' — ' + dest : '') + '\n\nNo se puede declarar una rotura sobre un lote ya salido.');
+  if (sortie && sortie.type === 'Suppression') {
+    alert('⛔ OPERACIÓN BLOQUEADA\n\nEl lote ' + num + ' fue retirado del stock por el Magasinero.');
     return;
   }
 
@@ -3489,13 +3489,25 @@ function saveCasse() {
 
   if (qty <= 0) { alert('⛔ La cantidad debe ser mayor que 0.'); return; }
 
+  if (sortie) {
+    const tipo = sortie.tipo || 'Salida';
+    const dest = sortie.pedido ? 'Pedido ' + sortie.pedido : (sortie.client || '');
+    const ok = await mostrarConfirm(
+      'El lote ' + num + ' ya salió del stock.\n' +
+      tipo + (dest ? ' — ' + dest : '') + ' · ' + new Date(sortie.date).toLocaleDateString('es-ES') + '\n\n' +
+      '¿Registrar ' + qty + ' hoja(s) rota(s) después de la salida?\nEl stock no cambiará.',
+      '⚠️', 'Registrar', 'Cancelar');
+    if (!ok) return;
+  }
+
   const hojasRestantes = hojasConformes - qty;
 
   DB.casses.push({ num, qty, prod: prodLabel, date: new Date().toISOString() });
   logMouvement('Casse', num,
     prodLabel + ' · Hojas init: ' + hojasInit +
     ' · Rotas: -' + qty +
-    ' · Conformes restantes: ' + hojasRestantes
+    ' · Conformes restantes: ' + hojasRestantes +
+    (sortie ? ' · Después de la salida, stock sin cambio' : '')
   );
 
   saveDB();
@@ -3506,7 +3518,7 @@ function saveCasse() {
 
   renderCasse();
   envoyerEmailCasse(prodLabel, num, qty, hojasRestantes);
-  alert('💥 Rotura declarada\nProducto: ' + prodLabel + '\nHojas iniciales: ' + hojasInit + '\nHojas rotas: ' + qty + '\nHojas conformes restantes: ' + hojasRestantes + '\n\n📧 Email enviado al responsable.');
+  alert('💥 Rotura declarada\nProducto: ' + prodLabel + '\nHojas iniciales: ' + hojasInit + '\nHojas rotas: ' + qty + '\nHojas conformes restantes: ' + hojasRestantes + (sortie ? '\nLote ya salido: el stock no cambia.' : '') + '\n\n📧 Email enviado al responsable.');
 }
 
 // Ouvre l'app email du téléphone avec un message pré-rempli pour le responsable.

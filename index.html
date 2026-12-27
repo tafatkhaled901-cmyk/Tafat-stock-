@@ -403,6 +403,33 @@
       </div>
     </div>
 
+    <!-- ── Primera puesta en marcha : ningún usuario registrado ── -->
+    <div id="primerUsoSection" style="display:none;">
+      <div style="background:#EFF6FF; border-left:3px solid #1E40AF; border-radius:8px; padding:12px 14px; margin-bottom:16px; font-size:13px; color:#1E3A8A; line-height:1.6;">
+        <strong>👋 Primera puesta en marcha</strong><br>
+        No hay ningún usuario registrado en este dispositivo.
+        Cree la cuenta de administrador para empezar.
+      </div>
+      <div class="input-group">
+        <label>Nombre completo</label>
+        <input type="text" id="puNom" placeholder="ej: TAFAT KHALED" autocomplete="off">
+      </div>
+      <div class="input-group">
+        <label>Login (nombre corto)</label>
+        <input type="text" id="puPrenom" placeholder="ej: TAFAT" autocomplete="off">
+      </div>
+      <div class="input-group">
+        <label>Contraseña (4 dígitos)</label>
+        <input type="password" id="puPin" autocomplete="off" maxlength="4" inputmode="numeric">
+      </div>
+      <div class="input-group">
+        <label>Confirmar contraseña</label>
+        <input type="password" id="puPinConfirm" autocomplete="off" maxlength="4" inputmode="numeric">
+      </div>
+      <button class="btn-login" onclick="crearPrimerUsuario()" style="background:linear-gradient(135deg,#059669,#047857);">✅ Crear administrador</button>
+      <div id="puError" style="display:none; color:#FCA5A5; font-size:13px; text-align:center; margin-top:12px;"></div>
+    </div>
+
   </div>
 </div>
 
@@ -1548,28 +1575,31 @@ EPS.forEach(ep => DIMS.forEach(d => PRODS.push('FLT'+ep+'-'+d)));
   } catch(e) { console.error('Restore error:', e); }
 })();
 
-// ── Utilisateurs par défaut — toujours disponibles ──
-const DEFAULT_USUARIOS = [
-  { id:'u1', nom:'MIGUEL',          prenom:'MIGUEL', role:'Operador',      pin:'1234', activo:true },
-  { id:'u2', nom:'TAFAT KHALED',    prenom:'TAFAT',  role:'Administrador', pin:'5678', activo:true },
-  { id:'u3', nom:'LUIS MIGUEL SOLERA', prenom:'LUIS', role:'Magasinero',   pin:'0000', activo:true },
-];
+// ── Aucun compte n'est livré avec l'application ──
+// Trois comptes et leurs PIN figuraient ici en clair, dans un dépôt
+// public : n'importe qui pouvait lire le code et se connecter. Le premier
+// administrateur est désormais créé sur l'appareil, à la première ouverture
+// (voir crearPrimerUsuario). Les comptes déjà enregistrés sur un appareil
+// restent intacts : ils vivent dans localStorage, pas dans ce fichier.
+const DEFAULT_USUARIOS = [];
 
 // Charge admin depuis localStorage, ou valeurs par défaut
 let _adminRaw = {};
 try { _adminRaw = JSON.parse(localStorage.getItem('vs_admin') || '{}'); } catch(e) { _adminRaw = {}; }
 
-// S'assure que usuarios existe et contient les 3 utilisateurs
-// Si usuarios manquant ou vide → remet les défauts
-if (!_adminRaw.usuarios || !Array.isArray(_adminRaw.usuarios) || _adminRaw.usuarios.length === 0) {
-  _adminRaw.usuarios = DEFAULT_USUARIOS;
+// S'assure seulement que la liste existe.
+// La boucle qui réinjectait les comptes par défaut a été supprimée : elle
+// ressuscitait à chaque rechargement un utilisateur supprimé dans
+// Administración, et réécrivait les PIN d'usine.
+if (!_adminRaw.usuarios || !Array.isArray(_adminRaw.usuarios)) {
+  _adminRaw.usuarios = [];
 }
 
-// S'assure que chaque utilisateur par défaut existe (fusionne sans écraser les PINs modifiés)
-DEFAULT_USUARIOS.forEach(def => {
-  const existing = _adminRaw.usuarios.find(u => u.id === def.id);
-  if (!existing) _adminRaw.usuarios.push(def);
-});
+// Purge des PIN en clair conservés dans l'historique des changements.
+// L'onglet « Contraseñas » les affichait et les exportait en Excel.
+if (Array.isArray(_adminRaw.passwordChanges)) {
+  _adminRaw.passwordChanges.forEach(c => { if (c) delete c.nuevaPassword; });
+}
 
 let DB = {
   stock:        JSON.parse(localStorage.getItem('vs_stock')       || '{}'),
@@ -1596,6 +1626,85 @@ let DB = {
 };
 
 let currentUser = null;
+
+// ═══════════════════════════════════════════════════════════
+// CONTRASEÑAS — stockage par empreinte, jamais en clair
+//
+// Limite à connaître : cette application est entièrement côté navigateur.
+// Quiconque ouvre les outils de développement peut contourner l'écran de
+// connexion. Le hachage ne protège donc PAS contre un utilisateur
+// technique ; il évite qu'un PIN soit lisible d'un coup d'œil dans
+// localStorage, dans une sauvegarde ou dans un export Excel, et empêche
+// de réutiliser ailleurs un PIN que la personne emploie aussi par
+// ailleurs. Une vraie protection demanderait un serveur.
+// ═══════════════════════════════════════════════════════════
+
+const PIN_ITERACIONES = 100000;   // PBKDF2 : ~0,1 s par essai sur mobile
+
+function cryptoPinDisponible() {
+  return typeof crypto !== 'undefined' && crypto.subtle &&
+         typeof crypto.subtle.importKey === 'function';
+}
+
+function bytesAHex(buf) {
+  return Array.from(new Uint8Array(buf))
+    .map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function calcularHashPin(pin, saltHex) {
+  const enc = new TextEncoder();
+  const salt = new Uint8Array((saltHex.match(/../g) || []).map(h => parseInt(h, 16)));
+  const key = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PIN_ITERACIONES, hash: 'SHA-256' }, key, 256);
+  return bytesAHex(bits);
+}
+
+// Enregistre un PIN sous forme d'empreinte salée. Renvoie false si le
+// navigateur n'expose pas Web Crypto (contexte non sécurisé) : on retombe
+// alors sur l'ancien stockage en clair plutôt que de bloquer l'accès.
+async function definirPin(u, pin) {
+  if (!cryptoPinDisponible()) {
+    u.pin = pin; delete u.pinHash; delete u.pinSalt;
+    return false;
+  }
+  const saltHex = bytesAHex(crypto.getRandomValues(new Uint8Array(16)));
+  u.pinSalt = saltHex;
+  u.pinHash = await calcularHashPin(pin, saltHex);
+  delete u.pin;
+  return true;
+}
+
+// Vérifie un PIN et migre au passage les comptes encore stockés en clair.
+async function verificarPin(u, pin) {
+  if (!u || !pin) return false;
+
+  if (u.pinHash && u.pinSalt) {
+    try { return (await calcularHashPin(pin, u.pinSalt)) === u.pinHash; }
+    catch (e) { console.error('Verificación PIN:', e); return false; }
+  }
+
+  // Ancien format : PIN en clair dans localStorage.
+  if (typeof u.pin === 'string' && u.pin === pin) {
+    try { await definirPin(u, pin); saveDB(); } catch (e) {}
+    return true;
+  }
+  return false;
+}
+
+// ── Anti-essais répétés ──
+// Protège contre quelqu'un qui tente des PIN sur la tablette de l'atelier.
+// Sans effet contre les outils de développement : voir l'avertissement plus haut.
+const LOGIN_MAX_INTENTOS = 5;
+const LOGIN_BLOQUEO_MS   = 60000;
+
+function getLoginLock() {
+  try { return JSON.parse(localStorage.getItem('vs_login_lock') || '{"fails":0,"until":0}'); }
+  catch (e) { return { fails: 0, until: 0 }; }
+}
+function setLoginLock(o) {
+  try { localStorage.setItem('vs_login_lock', JSON.stringify(o)); } catch (e) {}
+}
 
 // URL du Google Apps Script de synchronisation
 const SYNC_URL = 'https://script.google.com/macros/s/AKfycbzrPOsUpi24hIrW_1q4AMZGgTpGrJ59z3hmDPx6co_jYZ3jZnY4JnpmfhrEsIY_nOJTHg/exec';
@@ -1784,7 +1893,7 @@ function volverALogin() {
   document.getElementById('cpSuccess').style.display = 'none';
 }
 
-function guardarNuevaPassword() {
+async function guardarNuevaPassword() {
   const username  = document.getElementById('cpUsername').value.trim().toUpperCase();
   const pinActual = document.getElementById('cpPinActual').value.trim();
   const pinNuevo  = document.getElementById('cpPinNuevo').value.trim();
@@ -1802,9 +1911,10 @@ function guardarNuevaPassword() {
   }
 
   // ── Vérifie dans DB.admin.usuarios (source de vérité persistée) ──
-  const adminUser = DB.admin.usuarios.find(u =>
-    u.prenom.toUpperCase() === username && u.pin === pinActual
+  const candidato = DB.admin.usuarios.find(u =>
+    (u.prenom || '').toUpperCase() === username
   );
+  const adminUser = (candidato && await verificarPin(candidato, pinActual)) ? candidato : null;
   if (!adminUser) {
     errEl.textContent = '⛔ Usuario o contraseña actual incorrectos.';
     errEl.style.display = 'block'; return;
@@ -1829,7 +1939,7 @@ function guardarNuevaPassword() {
   }
 
   // ── Met à jour dans DB.admin.usuarios (persiste dans localStorage) ──
-  adminUser.pin = pinNuevo;
+  await definirPin(adminUser, pinNuevo);
 
   // ── Enregistre le changement dans l'historique ──
   if (!DB.admin.passwordChanges) DB.admin.passwordChanges = [];
@@ -1838,7 +1948,8 @@ function guardarNuevaPassword() {
     usuario: adminUser.nom,
     login: adminUser.prenom,
     fecha: new Date().toISOString(),
-    nuevaPassword: pinNuevo,
+    // Le PIN lui-même n'est plus conservé : il était affiché en clair dans
+    // l'onglet « Contraseñas » et exporté tel quel en Excel.
   });
 
   // ── Sauvegarde dans localStorage immédiatement ──
@@ -1875,27 +1986,95 @@ function esAdmin(user) {
   return !!user && (user.id === 'u2' || user.role === 'Administrador');
 }
 
-function doLogin() {
+async function doLogin() {
+  const errEl    = document.getElementById('loginError');
   const username = (document.getElementById('usernameInput').value || '').trim().toUpperCase();
   const password = (document.getElementById('passwordInput').value || '').trim();
 
+  const echec = (msg) => {
+    errEl.textContent = msg;
+    errEl.classList.add('visible');
+    document.getElementById('passwordInput').value = '';
+    document.getElementById('passwordInput').focus();
+  };
+
+  // Blocage temporaire après plusieurs échecs
+  const lock = getLoginLock();
+  if (lock.until && Date.now() < lock.until) {
+    const seg = Math.ceil((lock.until - Date.now()) / 1000);
+    echec('⏳ Demasiados intentos. Espere ' + seg + ' s.');
+    return;
+  }
+
   // Lit TOUS les utilisateurs enregistrés (y compris ceux créés dans Administration)
   const users = getUsuariosActuales();
-
-  const found = users.find(u =>
+  const candidatos = users.filter(u =>
     ((u.nom || '').toUpperCase() === username || (u.prenom || '').toUpperCase() === username) &&
-    u.pin === password &&
     u.activo !== false
   );
 
-  if (found) {
-    document.getElementById('loginError').classList.remove('visible');
-    loginSuccess(found);
-  } else {
-    document.getElementById('loginError').classList.add('visible');
-    document.getElementById('passwordInput').value = '';
-    document.getElementById('passwordInput').focus();
+  let found = null;
+  for (const u of candidatos) {
+    if (await verificarPin(u, password)) { found = u; break; }
   }
+
+  if (found) {
+    setLoginLock({ fails: 0, until: 0 });
+    errEl.classList.remove('visible');
+    loginSuccess(found);
+    return;
+  }
+
+  const fails = (lock.fails || 0) + 1;
+  if (fails >= LOGIN_MAX_INTENTOS) {
+    setLoginLock({ fails: 0, until: Date.now() + LOGIN_BLOQUEO_MS });
+    echec('⏳ Demasiados intentos. Espere ' + (LOGIN_BLOQUEO_MS / 1000) + ' s.');
+  } else {
+    setLoginLock({ fails: fails, until: 0 });
+    echec('❌ Usuario o contraseña incorrectos');
+  }
+}
+
+// Première ouverture sur un appareil : crée le compte administrateur.
+async function crearPrimerUsuario() {
+  const err  = document.getElementById('puError');
+  const nom  = (document.getElementById('puNom').value || '').trim().toUpperCase();
+  const prn  = (document.getElementById('puPrenom').value || '').trim().toUpperCase();
+  const pin  = (document.getElementById('puPin').value || '').trim();
+  const pin2 = (document.getElementById('puPinConfirm').value || '').trim();
+
+  const falla = (m) => { err.textContent = m; err.style.display = 'block'; };
+  err.style.display = 'none';
+
+  if (!nom || !prn)        return falla('⛔ Complete el nombre y el login.');
+  if (!/^\d{4}$/.test(pin)) return falla('⛔ La contraseña debe tener exactamente 4 dígitos.');
+  if (pin !== pin2)         return falla('⛔ Las contraseñas no coinciden.');
+
+  const u = { id: 'u' + Date.now(), nom: nom, prenom: prn,
+              role: 'Administrador', activo: true,
+              createdAt: new Date().toISOString() };
+  await definirPin(u, pin);
+
+  DB.admin.usuarios = [u];
+  syncUsers();
+  saveDB();
+
+  document.getElementById('primerUsoSection').style.display = 'none';
+  document.getElementById('loginSection').style.display = 'block';
+  document.getElementById('usernameInput').value = prn;
+  document.getElementById('passwordInput').value = '';
+  document.getElementById('passwordInput').focus();
+}
+
+// Affiche l'écran de création si aucun compte n'existe sur cet appareil.
+function comprobarPrimerUso() {
+  const hay = Array.isArray(DB.admin.usuarios) && DB.admin.usuarios.length > 0;
+  const secLogin  = document.getElementById('loginSection');
+  const secPrimer = document.getElementById('primerUsoSection');
+  if (!secLogin || !secPrimer) return;
+  secLogin.style.display  = hay ? 'block' : 'none';
+  secPrimer.style.display = hay ? 'none'  : 'block';
+  return hay;
 }
 
 // Permet de se connecter en appuyant sur Entrée
@@ -4453,7 +4632,7 @@ function editarUsuario(id) {
   document.getElementById('modalUsuario').style.display = 'block';
 }
 
-function guardarUsuario() {
+async function guardarUsuario() {
   const id = document.getElementById('usuarioId').value;
   const nom = document.getElementById('usuarioNom').value.trim().toUpperCase();
   const prenom = document.getElementById('usuarioPrenom').value.trim().toUpperCase();
@@ -4468,7 +4647,7 @@ function guardarUsuario() {
     const u = DB.admin.usuarios.find(x => x.id === id);
     if (u) {
       u.nom = nom; u.prenom = prenom; u.role = role; u.activo = activo;
-      if (pin && /^\d{4}$/.test(pin)) u.pin = pin;
+      if (pin && /^\d{4}$/.test(pin)) await definirPin(u, pin);
     }
   } else {
     // Nouveau
@@ -4477,7 +4656,8 @@ function guardarUsuario() {
     const dup = DB.admin.usuarios.find(x => (x.prenom || '').toUpperCase() === prenom || (x.nom || '').toUpperCase() === nom);
     if (dup) { alert('⛔ Ya existe un usuario con ese nombre o login: ' + dup.nom); return; }
     const newId = 'u' + Date.now();
-    const newUser = { id: newId, nom, prenom, role, pin, activo, createdAt: new Date().toISOString() };
+    const newUser = { id: newId, nom, prenom, role, activo, createdAt: new Date().toISOString() };
+    await definirPin(newUser, pin);
     DB.admin.usuarios.push(newUser);
   }
 
@@ -5261,7 +5441,7 @@ function renderPasswordHistory() {
       '<td style="padding:8px; color:#475569;">' + d.toLocaleDateString('es-ES') + '</td>' +
       '<td style="padding:8px; color:#475569;">' + d.toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit', second:'2-digit'}) + '</td>' +
       '<td style="padding:8px; text-align:center;">' +
-        '<span style="background:#FEF3C7; color:#92400E; padding:3px 10px; border-radius:8px; font-family:monospace; font-weight:700; letter-spacing:2px;">' + (c.nuevaPassword || '****') + '</span>' +
+        '<span style="background:#F1F5F9; color:#64748B; padding:3px 10px; border-radius:8px; font-family:monospace; font-weight:700; letter-spacing:2px;" title="Las contraseñas no se guardan">••••</span>' +
       '</td>' +
       '</tr>';
   });
@@ -5280,7 +5460,7 @@ function exportPasswordsExcel() {
       c.login || '—',
       d.toLocaleDateString('es-ES'),
       d.toLocaleTimeString('es-ES'),
-      c.nuevaPassword || '—'
+      '••••'
     ];
   });
   downloadXLSX('GPS_BENICARLO_Contraseñas_' + new Date().toLocaleDateString('es-ES').replace(/\//g,'-') + '.xls', rows, headers);
@@ -6117,6 +6297,9 @@ function renderScanConfig() {
 // INIT
 // ═══════════════════════════════════════════════════════════
 document.addEventListener('DOMContentLoaded', function() {
+  // Aucun compte sur cet appareil → écran de création de l'administrateur
+  try { comprobarPrimerUso(); } catch (e) { console.error(e); }
+
   const u = document.getElementById('usernameInput');
   if (u) u.focus();
 

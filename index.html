@@ -408,7 +408,9 @@
       <div style="background:#EFF6FF; border-left:3px solid #1E40AF; border-radius:8px; padding:12px 14px; margin-bottom:16px; font-size:13px; color:#1E3A8A; line-height:1.6;">
         <strong>👋 Primera puesta en marcha</strong><br>
         No hay ningún usuario registrado en este dispositivo.
-        Cree la cuenta de administrador para empezar.
+        Cree la cuenta de administrador para empezar. Si ya la usa en otro
+        teléfono, escriba el mismo nombre y login: las contraseñas no se
+        copian de un dispositivo a otro.
       </div>
       <div class="input-group">
         <label>Nombre completo</label>
@@ -440,7 +442,7 @@
   <div class="topnav">
     <button onclick="toggleSidebar()" style="background:none; border:none; color:rgba(255,255,255,0.6); font-size:20px; width:auto; padding:4px 10px; margin:0;">☰</button>
     <span style="color:white; font-weight:700; font-size:15px; letter-spacing:-0.3px; flex:1;">🪟 ALMACEN GPS BENICARLO</span>
-    <span id="syncStatus" class="synced" style="font-size:11px; padding:3px 9px; border-radius:20px; font-weight:500; background:rgba(5,150,105,0.2); color:#34D399; white-space:nowrap;">● Sync</span>
+    <span id="syncStatus" class="syncing" onclick="mostrarDetalleSync()" style="font-size:11px; padding:3px 9px; border-radius:20px; font-weight:500; background:rgba(245,158,11,0.2); color:#FCD34D; white-space:nowrap; cursor:pointer;">↻ Sincronizando</span>
     <span id="userInfo" style="color:rgba(255,255,255,0.55); font-size:12px; margin:0 8px; white-space:nowrap; overflow:hidden; max-width:120px; text-overflow:ellipsis;"></span>
     <button onclick="logout()" style="background:rgba(220,38,38,0.18); border:1px solid rgba(220,38,38,0.25); color:#FCA5A5; width:auto; padding:6px 14px; font-size:12px; border-radius:8px; margin:0;" title="Cerrar sesión">🔒 Salir</button>
   </div>
@@ -1562,8 +1564,13 @@ EPS.forEach(ep => DIMS.forEach(d => PRODS.push('FLT'+ep+'-'+d)));
     var _casses   = [{"num": "01125082755C", "qty": 3, "prod": "FL12-300/200", "date": "2026-07-07T20:14:01.926Z"}, {"num": "01125082754C", "qty": 5, "prod": "FL12-300/200", "date": "2026-07-07T20:20:41.085Z"}, {"num": "01125082748C", "qty": 1, "prod": "FL12-300/200", "date": "2026-07-07T20:29:26.450Z"}, {"num": "01125082869C", "qty": 4, "prod": "FL8-321/214", "date": "2026-07-07T20:30:30.345Z"}, {"num": "01125082831C", "qty": 1, "prod": "FL8-321/214", "date": "2026-07-09T23:24:07.922Z"}, {"num": "01125082801C", "qty": 13, "prod": "FL12-300/200", "date": "2026-07-11T16:44:06.623Z"}, {"num": "01125082832C", "qty": 6, "prod": "FL8-321/214", "date": "2026-07-11T16:54:12.727Z"}, {"num": "01125082814C", "qty": 1, "prod": "FL8-321/214", "date": "2026-07-11T18:28:53.730Z"}, {"num": "01125082782C", "qty": 1, "prod": "FL12-300/200", "date": "2026-07-11T20:35:13.100Z"}, {"num": "01125082852C", "qty": 5, "prod": "FL8-321/214", "date": "2026-07-11T21:07:41.928Z"}, {"num": "01125082843C", "qty": 1, "prod": "FL8-321/214", "date": "2026-07-11T21:29:09.991Z"}, {"num": "01125082843C", "qty": 2, "prod": "FL8-321/214", "date": "2026-07-11T21:30:27.803Z"}];
     var _sorties  = [{"prod": "FL8-321/214", "num": "01125082826C", "feuilles": 16, "nb": 1, "client": "Mobiliaire", "pedido": "0000001", "tipo": "Venta", "date": "2026-07-07T19:35:16.635Z"}, {"prod": "FL4-321/214", "num": "01125082509C", "feuilles": 32, "nb": 1, "client": "Mobiliaire", "pedido": "0000001", "tipo": "Venta", "date": "2026-07-07T19:35:16.635Z"}, {"prod": "FL4-321/214", "num": "01125082520C", "feuilles": 32, "nb": 1, "client": "Mobiliaire", "pedido": "0000001", "tipo": "Venta", "date": "2026-07-07T19:35:16.635Z"}, {"prod": "FL8-321/214", "num": "01125082876C", "feuilles": 16, "nb": 1, "client": "Mobiliaire", "pedido": "0000001", "tipo": "Venta", "date": "2026-07-07T19:35:16.635Z"}, {"prod": "FL12-300/200", "num": "01125082805C", "feuilles": 11, "nb": 1, "client": "Mobiliaire", "pedido": "0000001", "tipo": "Venta", "date": "2026-07-07T19:35:16.635Z"}, {"prod": "FL4-321/214", "num": "01125082510C", "feuilles": 32, "nb": 1, "client": "Mobiliaire", "pedido": "0000001", "tipo": "Venta", "date": "2026-07-07T19:35:16.635Z"}, {"prod": "FL4-321/214", "num": "01125082523C", "feuilles": 32, "nb": 1, "client": "Mobiliaire", "pedido": "0000001", "tipo": "Venta", "date": "2026-07-07T19:35:16.635Z"}, {"prod": "FL8-321/214", "num": "01125082880C", "feuilles": 16, "nb": 1, "client": "Mobiliaire", "pedido": "0000001", "tipo": "Venta", "date": "2026-07-07T19:35:16.635Z"}, {"prod": "FL8-321/214", "num": "01125082883C", "feuilles": 16, "nb": 1, "client": "Mobiliaire", "pedido": "0000001", "tipo": "Venta", "date": "2026-07-07T19:35:16.635Z"}, {"prod": "FL12-300/200", "num": "01125082781C", "feuilles": 11, "nb": 1, "client": "Mobiliaire", "pedido": "0000001", "tipo": "Venta", "date": "2026-07-07T19:35:16.635Z"}, {"prod": "FL8-321/214", "num": "01125082861C", "feuilles": 16, "nb": 1, "client": "Mobiliaire", "pedido": "0000001", "tipo": "Venta", "date": "2026-07-07T19:35:16.636Z"}, {"prod": "FL12-300/200", "num": "01125082742C", "feuilles": 11, "nb": 1, "client": "Mobiliaire", "pedido": "0000001", "tipo": "Venta", "date": "2026-07-07T19:35:16.636Z"}, {"prod": "FL4-321/214", "num": "01125082516C", "feuilles": 32, "nb": 1, "client": "Alicante", "tipo": "Traspaso", "date": "2026-07-07T20:45:49.764Z"}, {"prod": "FL8-321/214", "num": "01125082869C", "feuilles": 16, "nb": 1, "client": "Alicante", "tipo": "Traspaso", "date": "2026-07-07T20:45:49.765Z"}, {"prod": "FL12-300/200", "num": "01125082763C", "feuilles": 11, "nb": 1, "client": "Alicante", "tipo": "Traspaso", "date": "2026-07-07T20:45:49.765Z"}, {"prod": "FL12-300/200", "num": "01125082747C", "feuilles": 11, "nb": 1, "client": "Alicante", "tipo": "Traspaso", "date": "2026-07-07T20:45:49.765Z"}, {"prod": "FL4-321/214", "num": "01125082521C", "feuilles": 32, "nb": 1, "client": "Alicante", "tipo": "Traspaso", "date": "2026-07-07T20:45:49.765Z"}, {"prod": "FL8-321/214", "num": "01125082840C", "feuilles": 16, "nb": 1, "client": "Alicante", "tipo": "Traspaso", "date": "2026-07-07T20:45:49.765Z"}, {"prod": "FL8-321/214", "num": "01125082831C", "feuilles": 16, "nb": 1, "client": "Hgfr", "pedido": "543146", "tipo": "Venta", "date": "2026-07-09T23:22:44.752Z"}, {"prod": "FL4-321/214", "num": "01125082525C", "feuilles": 32, "nb": 1, "client": "Vsamia", "pedido": "654789", "tipo": "Venta", "date": "2026-07-11T15:57:59.238Z"}, {"prod": "FL8-321/214", "num": "01125082865C", "feuilles": 16, "nb": 1, "client": "Vsamia", "pedido": "654789", "tipo": "Venta", "date": "2026-07-11T15:57:59.238Z"}, {"prod": "FL12-300/200", "num": "01125082785C", "feuilles": 11, "nb": 1, "client": "Vsamia", "pedido": "654789", "tipo": "Venta", "date": "2026-07-11T15:57:59.238Z"}, {"prod": "FL4-321/214", "num": "01125082532C", "feuilles": 32, "nb": 1, "client": "Gfdre", "pedido": "5679032", "tipo": "Venta", "date": "2026-07-11T16:10:21.979Z"}, {"prod": "FL4-321/214", "num": "01125082511C", "feuilles": 32, "nb": 1, "client": "Gfdre", "pedido": "5679032", "tipo": "Venta", "date": "2026-07-11T16:10:21.979Z"}, {"prod": "FL4-321/214", "num": "01125082501C", "feuilles": 32, "nb": 1, "client": "Hffshj", "pedido": "54321689", "tipo": "Venta", "date": "2026-07-11T16:33:25.280Z"}, {"prod": "FL8-321/214", "num": "01125082835C", "feuilles": 16, "nb": 1, "client": "Hffshj", "pedido": "54321689", "tipo": "Venta", "date": "2026-07-11T16:33:25.280Z"}, {"prod": "FL12-300/200", "num": "01125082761C", "feuilles": 11, "nb": 1, "client": "Fdsrh", "pedido": "65432", "tipo": "Venta", "date": "2026-07-11T17:57:28.166Z"}, {"prod": "FL12-300/200", "num": "01125082759C", "feuilles": 11, "nb": 1, "client": "Valencia", "tipo": "Traspaso", "date": "2026-07-11T18:24:41.863Z"}, {"prod": "FL12-300/200", "num": "01125082801C", "feuilles": 11, "nb": 1, "client": "Valencia", "tipo": "Traspaso", "date": "2026-07-11T18:24:41.864Z"}, {"prod": "FL12-300/200", "num": "01125082802C", "feuilles": 11, "nb": 1, "client": "Valencia", "tipo": "Traspaso", "date": "2026-07-11T18:24:41.864Z"}, {"prod": "FL8-321/214", "num": "01125082814C", "feuilles": 16, "nb": 1, "client": "Trfssg", "pedido": "87542", "tipo": "Venta", "date": "2026-07-11T18:31:23.658Z"}, {"prod": "FL12-300/200", "num": "01125082800C", "feuilles": 11, "nb": 1, "client": "Trez", "pedido": "987643", "tipo": "Venta", "date": "2026-07-11T20:31:15.132Z"}, {"prod": "FL12-300/200", "num": "01125082768C", "feuilles": 11, "nb": 1, "client": "Valenvia", "tipo": "Traspaso", "date": "2026-07-11T20:57:16.026Z"}, {"prod": "FL8-321/214", "num": "01125082845C", "feuilles": 16, "nb": 1, "client": "Valenvia", "tipo": "Traspaso", "date": "2026-07-11T20:57:16.026Z"}, {"prod": "FL8-321/214", "num": "01125082829C", "feuilles": 16, "nb": 1, "client": "Ytree", "tipo": "Traspaso", "date": "2026-07-11T21:08:17.069Z"}, {"prod": "FL8-321/214", "num": "01125082849C", "feuilles": 16, "nb": 1, "client": "Madride", "tipo": "Traspaso", "date": "2026-07-11T21:28:42.101Z"}];
 
-    // Injecte seulement si localStorage est vide
-    if (!localStorage.getItem('vs_entrees') || JSON.parse(localStorage.getItem('vs_entrees') || '[]').length === 0) {
+    window.SEMILLA_DATOS = { entrees: _entrees, casses: _casses, sorties: _sorties };
+
+    // Injecte seulement si localStorage est vide et que l'appareil n'a jamais
+    // été synchronisé : ensuite, c'est le serveur qui fait foi.
+    if (localStorage.getItem('vs_sync_v2')) {
+      // rien à restaurer
+    } else if (!localStorage.getItem('vs_entrees') || JSON.parse(localStorage.getItem('vs_entrees') || '[]').length === 0) {
       localStorage.setItem('vs_stock',    JSON.stringify(_stock));
       localStorage.setItem('vs_entrees',  JSON.stringify(_entrees));
       localStorage.setItem('vs_casses',   JSON.stringify(_casses));
@@ -1678,6 +1685,8 @@ async function definirPin(u, pin) {
   return true;
 }
 
+function tienePin(u) { return !!(u && (u.pinHash || u.pin)); }
+
 // Vérifie un PIN et migre au passage les comptes encore stockés en clair.
 async function verificarPin(u, pin) {
   if (!u || !pin) return false;
@@ -1716,16 +1725,19 @@ const SYNC_URL = 'https://script.google.com/macros/s/AKfycbzrPOsUpi24hIrW_1q4AMZ
 // SAUVEGARDE — localStorage (fiable, local)
 // ═══════════════════════════════════════════════════════════
 
-function setSyncStatus(state) {
+function setSyncStatus(state, detalle) {
+  syncDetalle = detalle ? detalle + '\n\nLos datos siguen guardados en este dispositivo y se volverá a intentar automáticamente. No borre los datos del navegador.' : '';
   const el = document.getElementById('syncStatus');
   if (!el) return;
   const states = {
     synced:  { text: '● Sincronizado', bg: 'rgba(5,150,105,0.2)', color: '#34D399' },
     syncing: { text: '↻ Sincronizando', bg: 'rgba(245,158,11,0.2)', color: '#FCD34D' },
-    error:   { text: '✕ Sin conexión', bg: 'rgba(220,38,38,0.2)', color: '#FCA5A5' }
+    offline: { text: '✕ Sin conexión', bg: 'rgba(220,38,38,0.2)', color: '#FCA5A5' },
+    error:   { text: '⚠ No guardado en Google', bg: 'rgba(220,38,38,0.2)', color: '#FCA5A5' }
   };
-  const s = states[state] || states.synced;
+  const s = states[state] || states.error;
   el.textContent = s.text;
+  el.title = syncDetalle;
   el.style.background = s.bg;
   el.style.color = s.color;
 }
@@ -1733,14 +1745,8 @@ function setSyncStatus(state) {
 function saveDB() {
   recalcularStock();
   // Sauvegarde locale immédiate et fiable
-  localStorage.setItem('vs_stock', JSON.stringify(DB.stock));
-  localStorage.setItem('vs_entrees', JSON.stringify(DB.entrees));
-  localStorage.setItem('vs_casses', JSON.stringify(DB.casses));
-  localStorage.setItem('vs_sorties', JSON.stringify(DB.sorties));
-  localStorage.setItem('vs_mouvements', JSON.stringify(DB.mouvements));
-  localStorage.setItem('vs_inventaires', JSON.stringify(DB.inventaires));
-  localStorage.setItem('vs_emails', JSON.stringify(DB.emailArchive));
-  localStorage.setItem('vs_admin', JSON.stringify(DB.admin));
+  marcarCambios();
+  guardarLocal();
   // Sync Google Sheets (pour PC)
   syncToSheets();
   // Rafraîchit le dashboard
@@ -1752,88 +1758,469 @@ function saveDB() {
   }
 }
 
-let syncTimer = null;
-function syncToSheets() {
-  clearTimeout(syncTimer);
-  setSyncStatus('syncing');
-  syncTimer = setTimeout(() => {
-    const payload = {
-      stock: DB.stock,
-      entrees: DB.entrees,
-      casses: DB.casses,
-      sorties: DB.sorties,
-      mouvements: DB.mouvements,
-      emailArchive: DB.emailArchive || [],
-      fpcTable: FPC_TABLE,
-      updatedAt: new Date().toISOString()
-    };
-    fetch(SYNC_URL, {
-      method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify(payload)
-    })
-    .then(() => setSyncStatus('synced'))
-    .catch(() => setSyncStatus('error'));
-  }, 500);
+// ═══════════════════════════════════════════════════════════
+// SYNCHRONISATION — fusion entre appareils
+//
+// Le script Google ne sait faire que deux choses : rendre tout le contenu, ou
+// le remplacer en entier. Envoyer sa propre base effaçait donc ce qu'un autre
+// téléphone venait d'enregistrer. Désormais chaque appareil :
+//   1. lit le serveur, 2. fusionne enregistrement par enregistrement,
+//   3. écrit seulement s'il manque quelque chose, 4. RELIT pour vérifier.
+// « Sincronizado » n'apparaît que si la relecture contient bien nos données :
+// l'envoi se fait en no-cors, sa réponse est illisible et ne prouve rien.
+//
+// Chaque enregistrement a une clé stable. En cas de versions différentes, la
+// plus récente gagne (_m = date de modification). Une suppression laisse une
+// marque datée dans BORRADOS, sinon l'autre appareil la ferait réapparaître.
+// ═══════════════════════════════════════════════════════════
+
+// Champs qui ne quittent JAMAIS l'appareil : le point d'accès Google est
+// ouvert à tous, et un PIN à 4 chiffres se retrouve en quelques minutes à
+// partir de son empreinte.
+const CAMPOS_USUARIO = ['id', 'nom', 'prenom', 'role', 'activo', 'createdAt', '_m'];
+
+// La configuration reçue est affichée telle quelle dans la page : on retire
+// les caractères qui permettraient d'y glisser du HTML.
+function limpiarConfig(r, campos) {
+  const o = {};
+  (campos || Object.keys(r)).forEach(k => {
+    const v = r[k];
+    if (typeof v === 'string') o[k] = v.replace(/[<>"`\\]/g, '').replace(/'/g, '’').slice(0, 300);
+    else if (typeof v === 'number' || typeof v === 'boolean') o[k] = v;
+  });
+  return o;
 }
 
-function loadFromSheets() {
-  fetch(SYNC_URL + '?t=' + Date.now())
-    .then(r => r.json())
-    .then(data => {
-      if (!data) return;
+function coleccionAdmin(nombre, clave, campos) {
+  return {
+    config: true,
+    get: () => DB.admin[nombre] || (DB.admin[nombre] = []),
+    set: v => { DB.admin[nombre] = v; },
+    clave: clave || (r => String(r.id)),
+    fecha: r => r.createdAt,
+    limpiar: r => limpiarConfig(r, campos)
+  };
+}
 
-      // Serveur vide (premier lancement) : on envoie les données locales
-      // au lieu de les écraser, pour ne rien perdre.
-      var serverVide = !data.stock && !data.entrees && !data.sorties && !data.casses;
-      if (serverVide) {
-        var aDesDonnees = (DB.entrees && DB.entrees.length) || (DB.sorties && DB.sorties.length) ||
-                          (DB.casses && DB.casses.length) || (DB.stock && Object.keys(DB.stock).length);
-        if (aDesDonnees) syncToSheets();
-        setSyncStatus('synced');
-        return;
+const COLECCIONES = {
+  entrees:      { get: () => DB.entrees,     set: v => { DB.entrees = v; },     clave: r => r.num + '|' + r.date },
+  casses:       { get: () => DB.casses,      set: v => { DB.casses = v; },      clave: r => r.num + '|' + r.date + '|' + r.qty },
+  sorties:      { get: () => DB.sorties,     set: v => { DB.sorties = v; },     clave: r => r.num + '|' + r.date },
+  mouvements:   { get: () => DB.mouvements,  set: v => { DB.mouvements = v; },  clave: r => [r.type, r.num, r.date, r.detail].join('|') },
+  // Deux téléphones ont pu créer chacun leur INV-0001 : la clé est la création.
+  inventaires:  { get: () => DB.inventaires, set: v => { DB.inventaires = v; }, clave: r => r.createdAt + '|' + r.createdBy, fecha: r => r.createdAt },
+  emailArchive: { get: () => DB.emailArchive || (DB.emailArchive = []), set: v => { DB.emailArchive = v; }, clave: r => r.id + '|' + r.fecha, fecha: r => r.fecha },
+  usuarios:     coleccionAdmin('usuarios', null, CAMPOS_USUARIO),
+  almacenes:    coleccionAdmin('almacenes'),
+  ubicaciones:  coleccionAdmin('ubicaciones'),
+  // Modèles de code-barres : on fusionne les échantillons, la liste des
+  // formats s'en déduit. Deux étiquettes calibrées sur deux téléphones restent.
+  muestrasScan: {
+    config: true,
+    get: () => { const c = getScanConfig(); return c.muestras; },
+    set: v => {
+      const c = getScanConfig();
+      c.muestras = v;
+      c.formats = Array.from(new Set(v.map(m => m.format)));
+    },
+    clave: r => r.format + '|' + r.fecha,
+    fecha: r => r.fecha,
+    limpiar: r => limpiarConfig(r)
+  }
+};
+const COLS = Object.keys(COLECCIONES);
+const COLS_STOCK = ['entrees', 'casses', 'sorties', 'mouvements', 'inventaires'];
+const MAX_EMAILS = 500;
+
+function leerJSONLocal(clave, defecto) {
+  try { return JSON.parse(localStorage.getItem(clave)) || defecto; } catch (e) { return defecto; }
+}
+
+// BORRADOS[colección][clave] = date de suppression. La clé '*' efface tout ce
+// qui est antérieur (réinitialisation complète).
+let BORRADOS = leerJSONLocal('vs_borrados', {});
+let FPC_TS   = leerJSONLocal('vs_fpc_ts', {});
+let sombra   = {};   // dernier état connu, pour repérer ajouts, modifications et suppressions
+
+function jsonEstable(v) {
+  if (Array.isArray(v)) return '[' + v.map(jsonEstable).join(',') + ']';
+  if (v && typeof v === 'object') {
+    return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort()
+      .map(k => JSON.stringify(k) + ':' + jsonEstable(v[k])).join(',') + '}';
+  }
+  return v === undefined ? 'null' : JSON.stringify(v);
+}
+
+function publico(col, r) {
+  const c = COLECCIONES[col];
+  return c.limpiar ? c.limpiar(r) : r;
+}
+function contenido(col, r) {
+  const o = Object.assign({}, publico(col, r));
+  delete o._m;
+  return jsonEstable(o);
+}
+function momento(col, r) {
+  const c = COLECCIONES[col];
+  return Number(r._m) || Date.parse(c.fecha ? c.fecha(r) : r.date) || 0;
+}
+function fechaBorrado(marcas, clave) {
+  const m = marcas || {};
+  return Math.max(Number(m[clave]) || 0, Number(m['*']) || 0);
+}
+
+function fotografiar() {
+  sombra = { fpc: Object.assign({}, FPC_TABLE) };
+  COLS.forEach(col => {
+    const m = new Map();
+    COLECCIONES[col].get().forEach(r => m.set(COLECCIONES[col].clave(r), { c: contenido(col, r), t: momento(col, r) }));
+    sombra[col] = m;
+  });
+}
+
+// Compare DB à la dernière photo : date les modifications, marque les
+// suppressions. Aucun écran n'a donc à s'occuper de la synchronisation.
+function marcarCambios() {
+  const ahora = Date.now();
+  COLS.forEach(col => {
+    const def = COLECCIONES[col], antes = sombra[col] || new Map(), vistos = new Set();
+    const marcas = BORRADOS[col] || (BORRADOS[col] = {});
+    def.get().forEach(r => {
+      if (def.config) Object.assign(r, def.limpiar(r));
+      const k = def.clave(r), previo = antes.get(k);
+      vistos.add(k);
+      if (previo) {
+        if (contenido(col, r) !== previo.c) r._m = Math.max(ahora, previo.t + 1);
+      } else if (fechaBorrado(marcas, k) && fechaBorrado(marcas, k) >= momento(col, r)) {
+        r._m = Math.max(ahora, fechaBorrado(marcas, k) + 1);   // remis volontairement (backup)
       }
-
-      // Charge toutes les données disponibles depuis Google Sheets
-      if (data.entrees)      DB.entrees      = data.entrees;
-      if (data.casses)       DB.casses       = data.casses;
-      if (data.sorties)      DB.sorties      = data.sorties;
-      if (data.mouvements)   DB.mouvements   = data.mouvements;
-      if (data.emailArchive) DB.emailArchive = data.emailArchive;
-      if (data.fpcTable)     FPC_TABLE       = Object.assign({}, FPC_TABLE_DEFAULT, data.fpcTable);
-
-      // data.stock est ignoré : le total se déduit des journaux reçus
-      recalcularStock();
-
-      // Sauvegarde locale
-      localStorage.setItem('vs_stock',      JSON.stringify(DB.stock));
-      localStorage.setItem('vs_entrees',    JSON.stringify(DB.entrees));
-      localStorage.setItem('vs_casses',     JSON.stringify(DB.casses));
-      localStorage.setItem('vs_sorties',    JSON.stringify(DB.sorties));
-      localStorage.setItem('vs_mouvements', JSON.stringify(DB.mouvements));
-      localStorage.setItem('vs_emails',     JSON.stringify(DB.emailArchive));
-
-      setSyncStatus('synced');
-
-      // Rafraîchit l'interface si connecté
-      if (currentUser) {
-        try { renderDashboard(); } catch(e) {}
-        try { renderStock(); } catch(e) {}
-        try { renderEntrees(); } catch(e) {}
-        try { renderSorties(); } catch(e) {}
-        try { renderCasse(); } catch(e) {}
-      }
-    })
-    .catch(e => {
-      setSyncStatus('error');
-      console.warn('Google Sheets sync error:', e);
     });
+    antes.forEach((previo, k) => {
+      const borrado = fechaBorrado(marcas, k);
+      if (vistos.has(k) || (borrado && borrado >= previo.t)) return;
+      if (col === 'emailArchive' && def.get().length >= MAX_EMAILS) return;   // archive pleine, pas une suppression
+      marcas[k] = Math.max(ahora, previo.t + 1);
+    });
+  });
+  const fpcAntes = sombra.fpc || {};
+  Object.keys(FPC_TABLE).forEach(k => {
+    if (FPC_TABLE[k] !== fpcAntes[k]) FPC_TS[k] = Math.max(ahora, (FPC_TS[k] || 0) + 1);
+  });
+  fotografiar();
 }
 
-// Charge depuis Google Sheets au démarrage puis toutes les 30 secondes
-loadFromSheets();
-setInterval(loadFromSheets, 30000);
+// Réinitialisation complète : une seule marque au lieu d'une par enregistrement.
+function marcarReinicio() {
+  marcarCambios();
+  COLS_STOCK.forEach(col => {
+    let t = Date.now();
+    COLECCIONES[col].get().forEach(r => { t = Math.max(t, momento(col, r) + 1); });
+    BORRADOS[col] = { '*': t };
+  });
+}
+
+function guardarLocal() {
+  localStorage.setItem('vs_stock', JSON.stringify(DB.stock));
+  localStorage.setItem('vs_entrees', JSON.stringify(DB.entrees));
+  localStorage.setItem('vs_casses', JSON.stringify(DB.casses));
+  localStorage.setItem('vs_sorties', JSON.stringify(DB.sorties));
+  localStorage.setItem('vs_mouvements', JSON.stringify(DB.mouvements));
+  localStorage.setItem('vs_inventaires', JSON.stringify(DB.inventaires));
+  localStorage.setItem('vs_emails', JSON.stringify(DB.emailArchive));
+  localStorage.setItem('vs_admin', JSON.stringify(DB.admin));
+  localStorage.setItem('vs_borrados', JSON.stringify(BORRADOS));
+  localStorage.setItem('vs_fpc_ts', JSON.stringify(FPC_TS));
+  saveFpcTable();
+}
+
+// ── Fusion ──
+
+// Valeurs livrées avec l'application : à date égale, une valeur saisie par
+// quelqu'un l'emporte toujours sur elles.
+const CONFIG_FABRICA = [
+  { id:'u1', nom:'MIGUEL', prenom:'MIGUEL', role:'Operador', activo:true },
+  { id:'u2', nom:'TAFAT KHALED', prenom:'TAFAT', role:'Administrador', activo:true },
+  { id:'u3', nom:'LUIS MIGUEL SOLERA', prenom:'LUIS', role:'Magasinero', activo:true },
+  { id:'ALM-1', nombre:'Almacén Principal', ubicacion:'Benicarlo', default:true, activo:true }
+].map(jsonEstable);
+
+// > 0 : a l'emporte ; < 0 : b l'emporte ; 0 : identiques. Le résultat ne
+// dépend que du contenu, donc tous les appareils font le même choix.
+function comparar(col, a, b) {
+  if (col === 'inventaires') {
+    const cerrado = i => (i.statut === 'en_curso' ? 0 : 1);
+    if (cerrado(a) !== cerrado(b)) return cerrado(a) - cerrado(b);
+  }
+  const t = momento(col, a) - momento(col, b);
+  if (t) return t;
+  const ca = contenido(col, a), cb = contenido(col, b);
+  if (ca === cb) return 0;
+  const fa = CONFIG_FABRICA.includes(ca), fb = CONFIG_FABRICA.includes(cb);
+  if (fa !== fb) return fa ? -1 : 1;
+  return ca > cb ? 1 : -1;
+}
+
+// Deux personnes comptent le même inventaire : on garde les lignes de chacune.
+function fusionarLineas(a, b) {
+  if (a.statut !== 'en_curso' || b.statut !== 'en_curso') return;
+  const deB = new Map((b.lignes || []).map(l => [l.num, l]));
+  const lignes = (a.lignes || []).map(la => {
+    const lb = deB.get(la.num);
+    if (!lb) return la;
+    const t = (la._m || 0) - (lb._m || 0);
+    if (t) return t > 0 ? la : lb;
+    if ((la.fisico === null) !== (lb.fisico === null)) return la.fisico === null ? lb : la;
+    return jsonEstable(la) >= jsonEstable(lb) ? la : lb;
+  });
+  a.lignes = lignes;
+  b.lignes = lignes.map(l => Object.assign({}, l));
+}
+
+function fusionarColeccion(col, remotos) {
+  const def = COLECCIONES[col], porClave = new Map();
+  let lista = [];
+  def.get().forEach(r => {
+    if (!r || typeof r !== 'object') return;
+    const k = def.clave(r);
+    if (!porClave.has(k)) { porClave.set(k, r); lista.push(r); }
+  });
+  (Array.isArray(remotos) ? remotos : []).forEach(bruto => {
+    if (!bruto || typeof bruto !== 'object') return;
+    if (col === 'usuarios' && !(bruto.id && bruto.nom && bruto.prenom && bruto.role)) return;
+    const r = publico(col, bruto), k = def.clave(r), local = porClave.get(k);
+    if (!local) { porClave.set(k, r); lista.push(r); return; }
+    if (col === 'inventaires') fusionarLineas(local, r);
+    if (comparar(col, local, r) < 0) {
+      // Remplacé sur place : un écran ouvert peut tenir une référence à
+      // l'objet, et le PIN local d'un utilisateur ne doit pas être perdu.
+      Object.keys(publico(col, local)).forEach(c => { delete local[c]; });
+      Object.assign(local, r);
+    }
+  });
+  lista = lista.filter(r => {
+    const borrado = fechaBorrado(BORRADOS[col], def.clave(r));
+    return !borrado || momento(col, r) > borrado;
+  });
+
+  if (!def.config) {
+    const signo = col === 'emailArchive' ? -1 : 1;
+    const cuando = r => Date.parse(def.fecha ? def.fecha(r) : r.date) || 0;
+    lista.sort((a, b) => signo * (cuando(a) - cuando(b)) || (def.clave(a) < def.clave(b) ? -1 : 1));
+  }
+  if (col === 'emailArchive') lista = lista.slice(0, MAX_EMAILS);
+  if (col === 'mouvements') {
+    // Le même inventaire validé sur deux téléphones ne corrige le stock qu'une fois.
+    const corregidos = new Set();
+    lista = lista.filter(m => {
+      if (!m.correction || !m.inventario) return true;
+      const k = m.inventario + '|' + m.num;
+      return !corregidos.has(k) && corregidos.add(k);
+    });
+  }
+  if (col === 'inventaires') {
+    const usados = new Set();
+    lista.forEach(inv => {
+      if (usados.has(inv.id)) {
+        const abierto = currentInvId === inv.id && inventarioAbierto === def.clave(inv);
+        inv.id += '-' + (Date.parse(inv.createdAt) || 0).toString(36).slice(-4).toUpperCase();
+        if (abierto) ouvrirConteo(inv.id);
+      }
+      usados.add(inv.id);
+    });
+  }
+  if (col === 'almacenes') {
+    const porDefecto = lista.filter(a => a.default).sort((a, b) => momento(col, b) - momento(col, a) || (a.id < b.id ? -1 : 1));
+    porDefecto.slice(1).forEach(a => { a.default = false; });
+  }
+  def.set(lista);
+}
+
+function coleccionesRemotas(d) {
+  const c = d.config || {};
+  return {
+    entrees: d.entrees, casses: d.casses, sorties: d.sorties, mouvements: d.mouvements,
+    inventaires: d.inventaires, emailArchive: d.emailArchive,
+    usuarios: c.usuarios, almacenes: c.almacenes, ubicaciones: c.ubicaciones, muestrasScan: c.muestrasScan
+  };
+}
+
+function fusionarBorrados(remotos) {
+  COLS.forEach(col => {
+    const marcas = BORRADOS[col] || (BORRADOS[col] = {}), r = (remotos || {})[col] || {};
+    Object.keys(r).forEach(k => { marcas[k] = Math.max(Number(marcas[k]) || 0, Number(r[k]) || 0); });
+    const todo = marcas['*'] || 0;
+    Object.keys(marcas).forEach(k => { if (k !== '*' && marcas[k] <= todo) delete marcas[k]; });
+  });
+}
+
+function fusionarFpc(tabla, fechas) {
+  Object.keys(tabla || {}).forEach(k => {
+    const v = Number(tabla[k]), tr = Number((fechas || {})[k]) || 0, tl = FPC_TS[k] || 0;
+    if (!isFinite(v) || !/^[\w.\/-]+$/.test(k) || tr < tl) return;
+    const local = FPC_TABLE[k];
+    if (tr === tl && local !== undefined && local !== v) {
+      const esDefecto = x => x === FPC_TABLE_DEFAULT[k];
+      if (esDefecto(v) || (!esDefecto(local) && local > v)) return;
+    }
+    FPC_TABLE[k] = v;
+    if (tr) FPC_TS[k] = tr;
+  });
+}
+
+// Les données d'exemple de juillet injectées au premier lancement ne sont pas
+// des saisies : si le serveur a déjà des données, il fait foi sur elles.
+function descartarSemilla(remoto) {
+  if (localStorage.getItem('vs_sync_v2') || !Array.isArray(remoto.entrees)) return;
+  const semilla = window.SEMILLA_DATOS || {};
+  Object.keys(semilla).forEach(col => {
+    const def = COLECCIONES[col];
+    const conocidas = new Set((remoto[col] || []).map(def.clave));
+    const deEjemplo = new Set(semilla[col].map(def.clave));
+    def.set(def.get().filter(r => conocidas.has(def.clave(r)) || !deEjemplo.has(def.clave(r))));
+  });
+  fotografiar();   // retrait local, pas une suppression à propager
+}
+
+function firma(datos) {
+  const cols = coleccionesRemotas(datos), partes = {};
+  COLS.forEach(col => {
+    partes[col] = (Array.isArray(cols[col]) ? cols[col] : [])
+      .map(r => (r && typeof r === 'object') ? COLECCIONES[col].clave(r) + '#' + momento(col, r) + '#' + contenido(col, r) : '?').sort();
+    const m = (datos.borrados || {})[col];
+    partes['x' + col] = (m && Object.keys(m).length) ? m : {};
+  });
+  partes.fpc = datos.fpcTable || {};
+  partes.fpcTs = datos.fpcTs || {};
+  return jsonEstable(partes);
+}
+
+function datosParaEnviar() {
+  const lista = col => COLECCIONES[col].get().map(r => publico(col, r));
+  return {
+    version: 2,
+    stock: DB.stock,
+    entrees: DB.entrees, casses: DB.casses, sorties: DB.sorties,
+    mouvements: DB.mouvements, inventaires: DB.inventaires, emailArchive: DB.emailArchive || [],
+    fpcTable: FPC_TABLE, fpcTs: FPC_TS,
+    config: {
+      usuarios: lista('usuarios'), almacenes: lista('almacenes'),
+      ubicaciones: lista('ubicaciones'), muestrasScan: lista('muestrasScan')
+    },
+    borrados: BORRADOS,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+// ── Échanges avec le serveur ──
+
+const SYNC_MAX_INTENTOS = 4;
+const LIMITE_CELDA = 50000;   // une cellule Google Sheets n'accepte pas plus de caractères
+let syncTimer = null, syncRevision = null, syncEnCurso = false, syncOtraVez = false;
+let syncDetalle = '';
+let inventarioAbierto = null;   // clé de l'inventaire affiché dans la fenêtre de comptage
+
+function errorSync(tipo, detalle) {
+  const e = new Error(detalle); e.tipoSync = tipo; return e;
+}
+
+async function pedir(url, opciones) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 25000);
+  try { return await fetch(url, Object.assign({ signal: ctl.signal }, opciones)); }
+  catch (e) { throw errorSync('offline', 'No se puede contactar con Google Sheets.'); }
+  finally { clearTimeout(t); }
+}
+
+async function leerServidor() {
+  const r = await pedir(SYNC_URL + '?t=' + Date.now());
+  let datos;
+  try { datos = JSON.parse((await r.text()) || '{}'); } catch (e) { datos = null; }
+  if (!r.ok || !datos || typeof datos !== 'object' || Array.isArray(datos)) {
+    throw errorSync('error', 'Google Sheets ha respondido algo ilegible.');
+  }
+  return datos;
+}
+
+function fusionarConServidor(remoto) {
+  marcarCambios();
+  const antes = firma(datosParaEnviar());
+  descartarSemilla(remoto);
+  fusionarBorrados(remoto.borrados);
+  const cols = coleccionesRemotas(remoto);
+  COLS.forEach(col => fusionarColeccion(col, cols[col]));
+  fusionarFpc(remoto.fpcTable, remoto.fpcTs);
+  fotografiar();
+  recalcularStock();   // le stock reçu est ignoré : il se déduit des journaux fusionnés
+  syncUsers();
+  const f = firma(datosParaEnviar());
+  const alDia = f === firma(remoto);
+  if (f !== antes || !alDia) guardarLocal();
+  if (f !== antes) refrescarPantalla();
+  return alDia;   // true : le serveur contient exactement nos données
+}
+
+function refrescarPantalla() {
+  if (!currentUser) {
+    const cambio = document.getElementById('cambioPasswordSection');
+    if (!cambio || cambio.style.display !== 'block') comprobarPrimerUso();
+    return;
+  }
+  [renderDashboard, renderStock, renderEntrees, renderSorties, renderCasse].forEach(f => { try { f(); } catch (e) {} });
+  const visible = id => { const el = document.getElementById(id); return el && el.style.display !== 'none' && el.offsetParent !== null; };
+  if (visible('page-inventaire')) try { renderInventaires(); } catch (e) {}
+  if (visible('admin-usuarios')) renderUsuarios();
+  if (visible('admin-almacenes')) renderAlmacenes();
+  if (visible('admin-ubicaciones')) renderUbicaciones();
+  if (visible('admin-codigo')) renderScanConfig();
+}
+
+async function sincronizar() {
+  if (syncEnCurso) { syncOtraVez = true; return; }
+  syncEnCurso = true;
+  try {
+    for (let intento = 0; ; intento++) {
+      // Attente aléatoire : deux téléphones qui écrivent en même temps se décalent.
+      if (intento) await new Promise(ok => setTimeout(ok, 200 + Math.random() * 700 * intento));
+      const remoto = await leerServidor();
+      if (fusionarConServidor(remoto)) break;
+      setSyncStatus('syncing');
+      const envio = datosParaEnviar();
+      envio.base = remoto.rev || '';   // lu seulement par la nouvelle version du script
+      const cuerpo = JSON.stringify(envio);
+      if (intento === SYNC_MAX_INTENTOS) {
+        throw errorSync('error', 'Google Sheets no ha guardado los datos.' + (cuerpo.length > LIMITE_CELDA
+          ? '\nMotivo probable: ocupan ' + cuerpo.length + ' caracteres y el script actual no admite más de ' + LIMITE_CELDA + '. Hay que actualizar el script de Google.' : ''));
+      }
+      await pedir(SYNC_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: cuerpo });
+      // Un autre appareil a pu lire juste avant notre envoi et nous écraser
+      // juste après : on revérifie un peu plus tard.
+      clearTimeout(syncRevision);
+      syncRevision = setTimeout(sincronizar, 6000);
+    }
+    localStorage.setItem('vs_sync_v2', '1');
+    setSyncStatus('synced');
+  } catch (e) {
+    console.warn('Sync:', e);
+    setSyncStatus(e.tipoSync || 'error', e.tipoSync ? e.message : 'Error interno: ' + e.message);
+  } finally {
+    syncEnCurso = false;
+    if (syncOtraVez) { syncOtraVez = false; setTimeout(sincronizar, 0); }
+  }
+}
+
+function syncToSheets() {
+  marcarCambios();
+  localStorage.setItem('vs_borrados', JSON.stringify(BORRADOS));
+  localStorage.setItem('vs_fpc_ts', JSON.stringify(FPC_TS));
+  setSyncStatus('syncing');
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(sincronizar, 500);
+}
+
+function mostrarDetalleSync() {
+  if (syncDetalle) alert(syncDetalle);
+  sincronizar();
+}
 
 // Journal centralisé : enregistre TOUTE opération liée a un contenant.
 // type: 'Entrée' | 'Casse' | 'Sortie' | 'Suppression' | 'Transfert' (futur)
@@ -2107,6 +2494,12 @@ async function doLogin() {
     u.activo !== false
   );
 
+  // Le compte vient d'un autre appareil : les contraseñas ne voyagent pas
+  if (candidatos.length && !candidatos.some(tienePin)) {
+    echec('🔑 Este usuario aún no tiene contraseña en este dispositivo. Un administrador debe asignársela en Administración ▸ Usuarios.');
+    return;
+  }
+
   let found = null;
   for (const u of candidatos) {
     if (await verificarPin(u, password)) { found = u; break; }
@@ -2147,9 +2540,15 @@ async function crearPrimerUsuario() {
   const u = { id: 'u' + Date.now(), nom: nom, prenom: prn,
               role: 'Administrador', activo: true,
               createdAt: new Date().toISOString() };
-  await definirPin(u, pin);
+  // Compte déjà connu grâce à la synchronisation : on lui donne seulement une
+  // contraseña ici, sans créer de doublon ni toucher aux autres comptes.
+  const conocido = DB.admin.usuarios.find(x => (x.prenom || '').toUpperCase() === prn || (x.nom || '').toUpperCase() === nom);
+  if (conocido && (conocido.role !== 'Administrador' || conocido.activo === false)) {
+    return falla('⛔ ' + conocido.nom + ' ya existe y no es un administrador activo. Use la cuenta de un administrador.');
+  }
+  await definirPin(conocido || u, pin);
 
-  DB.admin.usuarios = [u];
+  if (!conocido) DB.admin.usuarios.push(u);
   syncUsers();
   saveDB();
 
@@ -2162,7 +2561,8 @@ async function crearPrimerUsuario() {
 
 // Affiche l'écran de création si aucun compte n'existe sur cet appareil.
 function comprobarPrimerUso() {
-  const hay = Array.isArray(DB.admin.usuarios) && DB.admin.usuarios.length > 0;
+  // Les comptes synchronisés arrivent sans contraseña : ils ne comptent pas
+  const hay = Array.isArray(DB.admin.usuarios) && DB.admin.usuarios.some(tienePin);
   const secLogin  = document.getElementById('loginSection');
   const secPrimer = document.getElementById('primerUsoSection');
   if (!secLogin || !secPrimer) return;
@@ -4105,6 +4505,8 @@ function resetVisualizacion() {
     ).then(function(_ok2) {
       if (!_ok2) return;
 
+      marcarReinicio();   // l'effacement doit aussi atteindre les autres appareils
+
       // Efface toutes les données
       DB.stock = {};
       DB.entrees = [];
@@ -4215,7 +4617,8 @@ function crearInventario() {
     return;
   }
 
-  const invId = 'INV-' + String(DB.inventaires.length + 1).padStart(4, '0');
+  // Le suffixe évite que deux téléphones créent le même numéro
+  const invId = 'INV-' + String(DB.inventaires.length + 1).padStart(4, '0') + '-' + Date.now().toString(36).slice(-4).toUpperCase();
   const lignes = entreesFiltrees.map(e => {
     const teorico = cicloDeEntrada(lotes, e).conformes;
     return {
@@ -4254,6 +4657,7 @@ function ouvrirConteo(invId) {
   const inv = DB.inventaires.find(i => i.id === invId);
   if (!inv) return;
   currentInvId = invId;
+  inventarioAbierto = COLECCIONES.inventaires.clave(inv);
 
   const isMag = currentUser && currentUser.role === 'Magasinero';
   const nonCompte = inv.lignes.filter(l => l.fisico === null).length;
@@ -4348,6 +4752,7 @@ function updateLigneInv(invId, idx, val) {
 
   inv.lignes[idx].fisico = fisico;
   inv.lignes[idx].ecart = fisico - inv.lignes[idx].teorico;
+  inv.lignes[idx]._m = Date.now();
 
   const total = inv.lignes.length;
   const nonCompte = inv.lignes.filter(l => l.fisico === null).length;
@@ -4364,6 +4769,7 @@ function updateComentInv(invId, idx, val) {
   const inv = DB.inventaires.find(i => i.id === invId);
   if (!inv) return;
   inv.lignes[idx].comentario = val;
+  inv.lignes[idx]._m = Date.now();
   saveDB();
 }
 
@@ -4652,7 +5058,7 @@ function renderUsuarios() {
       '<div style="width:38px; height:38px; background:linear-gradient(135deg,#1E40AF,#3B82F6); border-radius:50%; display:flex; align-items:center; justify-content:center; color:white; font-weight:700; font-size:14px; flex-shrink:0;">' + (u.nom[0]||'?') + '</div>' +
       '<div>' +
       '<div style="font-weight:700; font-size:13px;">' + u.nom + '</div>' +
-      '<div style="font-size:11px; color:#888;">Login: <strong>' + u.prenom + '</strong> · PIN: ****</div>' +
+      '<div style="font-size:11px; color:#888;">Login: <strong>' + u.prenom + '</strong> · PIN: ' + (tienePin(u) ? '****' : '<strong style="color:#DC2626;">sin definir en este dispositivo</strong>') + '</div>' +
       '</div>' +
       '</div>' +
       '<div style="display:flex; align-items:center; gap:6px;">' +
@@ -4780,7 +5186,7 @@ function abrirModalAlmacen() {
 function editarAlmacen(idx) {
   const a = DB.admin.almacenes[idx];
   document.getElementById('modalAlmacenTitulo').textContent = '✏️ Editar Almacén';
-  document.getElementById('almacenId').value = idx;
+  document.getElementById('almacenId').value = a.id;
   document.getElementById('almacenNombre').value = a.nombre;
   document.getElementById('almacenUbicacion').value = a.ubicacion;
   document.getElementById('almacenDefault').checked = a.default;
@@ -4788,14 +5194,16 @@ function editarAlmacen(idx) {
 }
 
 function guardarAlmacen() {
-  const idx = document.getElementById('almacenId').value;
+  // Par identifiant : une fusion peut décaler les positions pendant la saisie
+  const id = document.getElementById('almacenId').value;
   const nombre = document.getElementById('almacenNombre').value.trim();
   const ubicacion = document.getElementById('almacenUbicacion').value.trim();
   const isDefault = document.getElementById('almacenDefault').checked;
   if (!nombre) { alert('⛔ Ingrese el nombre del almacén.'); return; }
   if (isDefault) DB.admin.almacenes.forEach(a => a.default = false);
-  if (idx !== '') {
-    DB.admin.almacenes[idx] = { ...DB.admin.almacenes[idx], nombre, ubicacion, default: isDefault };
+  const existente = DB.admin.almacenes.find(a => a.id === id);
+  if (existente) {
+    Object.assign(existente, { nombre, ubicacion, default: isDefault });
   } else {
     DB.admin.almacenes.push({ id: 'ALM-' + Date.now(), nombre, ubicacion, default: isDefault, activo: true });
   }
@@ -4803,9 +5211,10 @@ function guardarAlmacen() {
 }
 
 function eliminarAlmacen(idx) {
+  const id = DB.admin.almacenes[idx].id;
   mostrarConfirm('¿Eliminar este almacén?').then(function(_ok) {
   if (!_ok) return;
-  DB.admin.almacenes.splice(idx, 1);
+  DB.admin.almacenes = DB.admin.almacenes.filter(a => a.id !== id);
   saveDB(); renderAlmacenes();
   });
 }
@@ -5300,6 +5709,7 @@ function eliminarEmailArchive(id) {
   if (!_ok) return;
   DB.emailArchive = (DB.emailArchive || []).filter(e => e.id !== id);
   localStorage.setItem('vs_emails', JSON.stringify(DB.emailArchive));
+  syncToSheets();
   renderEmailArchive();
   });
 }
@@ -6359,6 +6769,14 @@ function renderScanConfig() {
 // INIT
 // ═══════════════════════════════════════════════════════════
 document.addEventListener('DOMContentLoaded', function() {
+  // Point de départ : ce qui a été supprimé ne revient pas, puis on synchronise
+  // au démarrage, toutes les 30 secondes et au retour du réseau.
+  COLS.forEach(col => fusionarColeccion(col, []));
+  fotografiar();
+  sincronizar();
+  setInterval(sincronizar, 30000);
+  window.addEventListener('online', sincronizar);
+
   // Aucun compte sur cet appareil → écran de création de l'administrateur
   try { comprobarPrimerUso(); } catch (e) { console.error(e); }
 

@@ -555,6 +555,7 @@
           <button onclick="showAdminTab('backup')" id="atab-backup" class="admin-tab" style="flex:1; min-width:80px;">💾 Backup</button>
           <button onclick="showAdminTab('emails')" id="atab-emails" class="admin-tab" style="flex:1; min-width:80px;">📧 E-mails</button>
           <button onclick="showAdminTab('passwords')" id="atab-passwords" class="admin-tab" style="flex:1; min-width:80px;">🔑 Contraseñas</button>
+          <button onclick="showAdminTab('codigo')" id="atab-codigo" class="admin-tab" style="flex:1; min-width:80px;">📷 Código barras</button>
         </div>
 
         <!-- ── USUARIOS ── -->
@@ -700,6 +701,21 @@
             <button onclick="exportPasswordsExcel()" style="background:#059669; color:white; border:none; border-radius:8px; padding:8px 14px; font-size:12px; cursor:pointer; width:auto; margin:0;">📊 Excel</button>
           </div>
           <div id="listaPasswords"></div>
+        </div>
+
+        <!-- ── MODELO DE CÓDIGO DE BARRAS ── -->
+        <div id="admin-codigo" class="admin-panel" style="display:none;">
+          <div style="font-weight:700; font-size:15px; margin-bottom:6px;">📷 Modelo de código de barras</div>
+          <div style="font-size:13px; color:#475569; margin-bottom:14px; line-height:1.6;">
+            Fotografíe una sola vez el código de barras de su etiqueta: la aplicación
+            reconoce su tipo y trabaja a partir de ese momento únicamente con ese
+            modelo. La lectura es más rápida y los falsos positivos desaparecen.<br>
+            Si no configura nada, se siguen aceptando todos los modelos.
+          </div>
+          <button onclick="openScannerCalibracion()" style="width:100%; padding:16px; background:linear-gradient(135deg,#1E40AF,#3B82F6); color:#fff; border:none; border-radius:10px; font-size:16px; font-weight:700; cursor:pointer; margin:0 0 14px 0;">
+            📷 Fotografiar el código de barras a utilizar
+          </button>
+          <div id="scanConfigEstado"></div>
         </div>
 
         <!-- ── ARCHIVOS E-MAILS ── -->
@@ -1214,7 +1230,7 @@
     <video id="scanVideo" autoplay playsinline muted style="width:100%; flex:1; object-fit:cover; background:#000"></video>
     <canvas id="scanCanvas" style="display:none"></canvas>
     <div id="scanStatusMsg" style="color:#fff; text-align:center; padding:14px; background:#111; font-size:14px"></div>
-    <div style="background:#111; padding:14px">
+    <div id="scanManualBlock" style="background:#111; padding:14px">
       <input type="text" id="scanManualInp" placeholder="O escriba el código aquí..." style="width:100%; padding:12px; border-radius:8px; border:none; font-size:16px; box-sizing:border-box; margin-bottom:8px">
       <button onclick="validateManualScan()" style="width:100%; padding:14px; background:#00aa44; color:#fff; border:none; border-radius:8px; font-weight:bold; font-size:15px">✓ Validar este código</button>
     </div>
@@ -1575,6 +1591,7 @@ let DB = {
     backups:         _adminRaw.backups        || [],
     passwordChanges: _adminRaw.passwordChanges|| [],
     ubicaciones:     _adminRaw.ubicaciones    || [],
+    scanConfig:      _adminRaw.scanConfig     || { formats: [], muestras: [] },
   },
 };
 
@@ -4367,6 +4384,7 @@ function showAdminTab(tab) {
   if (tab === 'emails')     renderEmailArchive();
   if (tab === 'ubicaciones') renderUbicaciones();
   if (tab === 'passwords')  renderPasswordHistory();
+  if (tab === 'codigo')     renderScanConfig();
 }
 
 // ── USUARIOS ──
@@ -5507,6 +5525,8 @@ let scanCooldownUntil = 0;
 let scanRejectUntil = 0;
 let scanWatchdogTimer = null;
 let scanLastTickAt = 0;
+let scanCalibrando = false;      // true pendant la photo de calibrage
+let scanFormatsActivos = [];     // formats réellement passés au détecteur
 
 // Liste de secours, utilisée seulement si le navigateur n'expose pas
 // BarcodeDetector.getSupportedFormats(). Volontairement large.
@@ -5556,6 +5576,9 @@ const FIELD_VALIDATORS = {
 let scanParentModalId = null; // mémorise le modal parent pour le rouvrir après
 
 function openScanner(targetFieldId) {
+  scanCalibrando = false;
+  const blocManual = document.getElementById('scanManualBlock');
+  if (blocManual) blocManual.style.display = '';
   scanTargetQueue = Array.isArray(targetFieldId) ? targetFieldId.slice() : [targetFieldId];
   scanFoundCodes = {};
   scanCooldownUntil = 0;
@@ -5606,8 +5629,22 @@ function stopWatchdog() {
 
 function updateScanStatus(extra) {
   const statusEl = document.getElementById('scanStatusMsg');
-  const next = scanTargetQueue[0];
-  let html = '📷 Apunte al código de barras <strong>' + (FIELD_LABELS[next] || 'demandé') + '</strong>';
+  if (!statusEl) return;
+  let html;
+
+  if (scanCalibrando) {
+    html = '\ud83c\udfaf Apunte al c\u00f3digo de barras de su etiqueta' +
+           '<br><span style="font-size:12px; opacity:0.8">La aplicaci\u00f3n reconocer\u00e1 su modelo autom\u00e1ticamente</span>';
+  } else {
+    const next = scanTargetQueue[0];
+    html = '\ud83d\udcf7 Apunte al c\u00f3digo de barras <strong>' + (FIELD_LABELS[next] || 'demand\u00e9') + '</strong>';
+    const conf = getScanFormatsConfigurados();
+    if (conf.length) {
+      html += '<br><span style="font-size:12px; opacity:0.75">Modelo configurado : ' +
+              conf.map(nombreFormatoCodigo).join(', ') + '</span>';
+    }
+  }
+
   if (extra) html = extra + '<br>' + html;
   statusEl.innerHTML = html;
 }
@@ -5638,6 +5675,17 @@ async function startCamera() {
           }
         }
       } catch (e) { /* pas de getSupportedFormats : on garde la liste de secours */ }
+
+      // Si l'opérateur a calibré l'application sur son étiquette
+      // (Administración > Código barras), on ne lit QUE ce ou ces formats :
+      // détection plus rapide et plus aucun faux positif. Pendant le calibrage
+      // lui-même on garde au contraire tous les formats, puisque l'objectif est
+      // justement d'identifier l'étiquette.
+      scanFormatsActivos = formats;
+      if (!scanCalibrando) {
+        const retenus = getScanFormatsConfigurados().filter(f => formats.includes(f));
+        if (retenus.length) { formats = retenus; scanFormatsActivos = retenus; }
+      }
 
       try {
         scanDetector = new BarcodeDetector({ formats });
@@ -5678,6 +5726,17 @@ function detectLoop() {
     let detectedCodes = [];
     try {
       const codes = await scanDetector.detect(canvas);
+
+      // Mode calibrage : on ne remplit aucun champ, on identifie le MODÈLE
+      // de l'étiquette (c.format, fourni par BarcodeDetector) et on le mémorise.
+      if (scanCalibrando) {
+        if (codes.length) {
+          try { calibrarConCodigos(codes); } catch(e) { console.error('Calibrage:', e); }
+        }
+        scanRaf = requestAnimationFrame(tick);
+        return;
+      }
+
       detectedCodes = codes.map(c => c.rawValue.trim());
     } catch(e) { /* erreur de détection caméra : on ignore, on continue la boucle */ }
 
@@ -5845,6 +5904,9 @@ function stopCamera() {
 function closeScanner() {
   stopCamera();
   stopWatchdog();
+  scanCalibrando = false;
+  const blocManual = document.getElementById('scanManualBlock');
+  if (blocManual) blocManual.style.display = '';
   document.getElementById('modalScanner').style.display = 'none';
   // Remet le modal parent au premier plan
   if (scanParentModalId) {
@@ -5871,6 +5933,185 @@ function validateManualScan() {
   }
 }
 
+
+// ═══════════════════════════════════════════════════════════
+// MODÈLE DE CODE-BARRES — calibrage par photo
+// L'opérateur photographie une fois l'étiquette de son fournisseur :
+// BarcodeDetector renvoie le format du code lu (code_128, qr_code...), on le
+// mémorise, et le scanner ne travaille ensuite qu'avec ce modèle.
+// ═══════════════════════════════════════════════════════════
+
+const NOMBRES_FORMATO = {
+  code_128: 'Code 128', code_39: 'Code 39', code_93: 'Code 93',
+  codabar: 'Codabar', itf: 'ITF (entrelazado 2 de 5)',
+  ean_13: 'EAN-13', ean_8: 'EAN-8', upc_a: 'UPC-A', upc_e: 'UPC-E',
+  qr_code: 'QR Code', data_matrix: 'Data Matrix',
+  pdf417: 'PDF417', aztec: 'Aztec'
+};
+
+function nombreFormatoCodigo(f) {
+  return NOMBRES_FORMATO[f] || String(f || '').toUpperCase();
+}
+
+function scanEsc(t) {
+  return String(t == null ? '' : t)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// Config toujours valide, même si localStorage contient d'anciennes données.
+function getScanConfig() {
+  if (!DB.admin.scanConfig || typeof DB.admin.scanConfig !== 'object') {
+    DB.admin.scanConfig = { formats: [], muestras: [] };
+  }
+  const c = DB.admin.scanConfig;
+  if (!Array.isArray(c.formats))  c.formats  = [];
+  if (!Array.isArray(c.muestras)) c.muestras = [];
+  return c;
+}
+
+function getScanFormatsConfigurados() {
+  return getScanConfig().formats.slice();
+}
+
+// Ouvre la caméra en mode calibrage : aucun champ n'est rempli.
+function openScannerCalibracion() {
+  scanCalibrando = true;
+  scanTargetQueue = [];
+  scanFoundCodes  = {};
+  scanCooldownUntil = 0;
+  scanRejectUntil   = 0;
+  scanParentModalId = null;
+
+  // Rien à saisir au clavier ici : on cherche un modèle, pas une valeur.
+  const blocManual = document.getElementById('scanManualBlock');
+  if (blocManual) blocManual.style.display = 'none';
+
+  const scannerEl = document.getElementById('modalScanner');
+  scannerEl.style.display = 'block';
+  scannerEl.style.zIndex  = '99999';
+  updateScanStatus();
+  startCamera();
+  startWatchdog();
+}
+
+// Appelée par detectLoop dès qu'un code est vu pendant le calibrage.
+function calibrarConCodigos(codes) {
+  const lu = (codes || []).find(c => c && c.format && c.format !== 'unknown' &&
+                                      (c.rawValue || '').trim());
+  if (!lu) return;   // lecture inexploitable : on laisse la boucle réessayer
+
+  const formato = String(lu.format).toLowerCase();
+  const valor   = String(lu.rawValue).trim();
+
+  scanRunning = false;
+  bip();
+  if (navigator.vibrate) navigator.vibrate([80]);
+
+  const cfg = getScanConfig();
+  const nuevo = !cfg.formats.includes(formato);
+  if (nuevo) cfg.formats.push(formato);
+  cfg.muestras.push({
+    format: formato, valor: valor,
+    fecha: new Date().toISOString(),
+    usuario: (currentUser && currentUser.nom) || '—'
+  });
+  DB.admin.scanConfig = cfg;
+  saveDB();
+
+  try {
+    logMouvement('Config', valor,
+      'Modelo de código de barras memorizado : ' + nombreFormatoCodigo(formato));
+  } catch (e) {}
+
+  const statusEl = document.getElementById('scanStatusMsg');
+  if (statusEl) {
+    statusEl.innerHTML =
+      '✅ <strong>' + scanEsc(nombreFormatoCodigo(formato)) + '</strong> ' +
+      (nuevo ? 'memorizado' : 'ya estaba configurado') +
+      '<br><span style="font-family:monospace; font-size:12px">' + scanEsc(valor) + '</span>';
+  }
+
+  setTimeout(() => {
+    closeScanner();
+    try { renderScanConfig(); } catch (e) {}
+  }, 1500);
+}
+
+function borrarFormatoScan(formato) {
+  const cfg = getScanConfig();
+  cfg.formats  = cfg.formats.filter(f => f !== formato);
+  cfg.muestras = cfg.muestras.filter(m => m.format !== formato);
+  DB.admin.scanConfig = cfg;
+  saveDB();
+  renderScanConfig();
+}
+
+function resetScanConfig() {
+  DB.admin.scanConfig = { formats: [], muestras: [] };
+  saveDB();
+  renderScanConfig();
+}
+
+function renderScanConfig() {
+  const box = document.getElementById('scanConfigEstado');
+  if (!box) return;
+
+  const cfg = getScanConfig();
+
+  if (!cfg.formats.length) {
+    box.innerHTML =
+      '<div class="admin-card" style="border-left:3px solid #94A3B8;">' +
+        '<div style="font-weight:600; margin-bottom:4px;">Sin configurar</div>' +
+        '<div style="font-size:12px; color:#475569;">' +
+          'La aplicación acepta actualmente <strong>todos</strong> los modelos de ' +
+          'código de barras que reconoce el navegador.' +
+        '</div>' +
+      '</div>';
+    return;
+  }
+
+  let html =
+    '<div class="admin-card" style="border-left:3px solid #059669;">' +
+      '<div style="font-weight:600; color:#065F46; margin-bottom:4px;">' +
+        '✅ Modelo' + (cfg.formats.length > 1 ? 's' : '') + ' en uso' +
+      '</div>' +
+      '<div style="font-size:12px; color:#475569;">' +
+        'El escáner solo lee: <strong>' +
+        cfg.formats.map(f => scanEsc(nombreFormatoCodigo(f))).join(', ') +
+        '</strong>' +
+      '</div>' +
+    '</div>';
+
+  cfg.formats.forEach(f => {
+    const ultima = cfg.muestras.filter(m => m.format === f).slice(-1)[0];
+    html +=
+      '<div class="admin-card" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">' +
+        '<div style="min-width:0;">' +
+          '<div style="font-weight:600;">' + scanEsc(nombreFormatoCodigo(f)) + '</div>' +
+          (ultima
+            ? '<div style="font-size:11px; color:#64748B; font-family:monospace; overflow-wrap:anywhere;">' +
+                scanEsc(ultima.valor) + '</div>' +
+              '<div style="font-size:11px; color:#94A3B8;">' +
+                new Date(ultima.fecha).toLocaleString() + ' · ' + scanEsc(ultima.usuario) +
+              '</div>'
+            : '') +
+        '</div>' +
+        '<button onclick="borrarFormatoScan(\'' + scanEsc(f) + '\')" ' +
+          'style="background:#FEE2E2; color:#DC2626; border:none; border-radius:7px; ' +
+          'padding:7px 12px; font-size:12px; cursor:pointer; width:auto; margin:0; flex-shrink:0;">' +
+          '🗑️ Quitar</button>' +
+      '</div>';
+  });
+
+  html +=
+    '<button onclick="resetScanConfig()" ' +
+      'style="width:100%; background:#F1F5F9; color:#475569; border:1px solid #E2E8F0; ' +
+      'border-radius:8px; padding:11px; font-size:13px; cursor:pointer; margin:10px 0 0 0;">' +
+      '↩️ Aceptar de nuevo todos los modelos</button>';
+
+  box.innerHTML = html;
+}
 
 // ═══════════════════════════════════════════════════════════
 // INIT

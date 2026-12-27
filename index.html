@@ -403,6 +403,33 @@
       </div>
     </div>
 
+    <!-- ── Primera puesta en marcha : ningún usuario registrado ── -->
+    <div id="primerUsoSection" style="display:none;">
+      <div style="background:#EFF6FF; border-left:3px solid #1E40AF; border-radius:8px; padding:12px 14px; margin-bottom:16px; font-size:13px; color:#1E3A8A; line-height:1.6;">
+        <strong>👋 Primera puesta en marcha</strong><br>
+        No hay ningún usuario registrado en este dispositivo.
+        Cree la cuenta de administrador para empezar.
+      </div>
+      <div class="input-group">
+        <label>Nombre completo</label>
+        <input type="text" id="puNom" placeholder="ej: TAFAT KHALED" autocomplete="off">
+      </div>
+      <div class="input-group">
+        <label>Login (nombre corto)</label>
+        <input type="text" id="puPrenom" placeholder="ej: TAFAT" autocomplete="off">
+      </div>
+      <div class="input-group">
+        <label>Contraseña (4 dígitos)</label>
+        <input type="password" id="puPin" autocomplete="off" maxlength="4" inputmode="numeric">
+      </div>
+      <div class="input-group">
+        <label>Confirmar contraseña</label>
+        <input type="password" id="puPinConfirm" autocomplete="off" maxlength="4" inputmode="numeric">
+      </div>
+      <button class="btn-login" onclick="crearPrimerUsuario()" style="background:linear-gradient(135deg,#059669,#047857);">✅ Crear administrador</button>
+      <div id="puError" style="display:none; color:#FCA5A5; font-size:13px; text-align:center; margin-top:12px;"></div>
+    </div>
+
   </div>
 </div>
 
@@ -555,6 +582,7 @@
           <button onclick="showAdminTab('backup')" id="atab-backup" class="admin-tab" style="flex:1; min-width:80px;">💾 Backup</button>
           <button onclick="showAdminTab('emails')" id="atab-emails" class="admin-tab" style="flex:1; min-width:80px;">📧 E-mails</button>
           <button onclick="showAdminTab('passwords')" id="atab-passwords" class="admin-tab" style="flex:1; min-width:80px;">🔑 Contraseñas</button>
+          <button onclick="showAdminTab('codigo')" id="atab-codigo" class="admin-tab" style="flex:1; min-width:80px;">📷 Código barras</button>
         </div>
 
         <!-- ── USUARIOS ── -->
@@ -700,6 +728,21 @@
             <button onclick="exportPasswordsExcel()" style="background:#059669; color:white; border:none; border-radius:8px; padding:8px 14px; font-size:12px; cursor:pointer; width:auto; margin:0;">📊 Excel</button>
           </div>
           <div id="listaPasswords"></div>
+        </div>
+
+        <!-- ── MODELO DE CÓDIGO DE BARRAS ── -->
+        <div id="admin-codigo" class="admin-panel" style="display:none;">
+          <div style="font-weight:700; font-size:15px; margin-bottom:6px;">📷 Modelo de código de barras</div>
+          <div style="font-size:13px; color:#475569; margin-bottom:14px; line-height:1.6;">
+            Fotografíe una sola vez el código de barras de su etiqueta: la aplicación
+            reconoce su tipo y trabaja a partir de ese momento únicamente con ese
+            modelo. La lectura es más rápida y los falsos positivos desaparecen.<br>
+            Si no configura nada, se siguen aceptando todos los modelos.
+          </div>
+          <button onclick="openScannerCalibracion()" style="width:100%; padding:16px; background:linear-gradient(135deg,#1E40AF,#3B82F6); color:#fff; border:none; border-radius:10px; font-size:16px; font-weight:700; cursor:pointer; margin:0 0 14px 0;">
+            📷 Fotografiar el código de barras a utilizar
+          </button>
+          <div id="scanConfigEstado"></div>
         </div>
 
         <!-- ── ARCHIVOS E-MAILS ── -->
@@ -1214,7 +1257,7 @@
     <video id="scanVideo" autoplay playsinline muted style="width:100%; flex:1; object-fit:cover; background:#000"></video>
     <canvas id="scanCanvas" style="display:none"></canvas>
     <div id="scanStatusMsg" style="color:#fff; text-align:center; padding:14px; background:#111; font-size:14px"></div>
-    <div style="background:#111; padding:14px">
+    <div id="scanManualBlock" style="background:#111; padding:14px">
       <input type="text" id="scanManualInp" placeholder="O escriba el código aquí..." style="width:100%; padding:12px; border-radius:8px; border:none; font-size:16px; box-sizing:border-box; margin-bottom:8px">
       <button onclick="validateManualScan()" style="width:100%; padding:14px; background:#00aa44; color:#fff; border:none; border-radius:8px; font-weight:bold; font-size:15px">✓ Validar este código</button>
     </div>
@@ -1532,28 +1575,31 @@ EPS.forEach(ep => DIMS.forEach(d => PRODS.push('FLT'+ep+'-'+d)));
   } catch(e) { console.error('Restore error:', e); }
 })();
 
-// ── Utilisateurs par défaut — toujours disponibles ──
-const DEFAULT_USUARIOS = [
-  { id:'u1', nom:'MIGUEL',          prenom:'MIGUEL', role:'Operador',      pin:'1234', activo:true },
-  { id:'u2', nom:'TAFAT KHALED',    prenom:'TAFAT',  role:'Administrador', pin:'5678', activo:true },
-  { id:'u3', nom:'LUIS MIGUEL SOLERA', prenom:'LUIS', role:'Magasinero',   pin:'0000', activo:true },
-];
+// ── Aucun compte n'est livré avec l'application ──
+// Trois comptes et leurs PIN figuraient ici en clair, dans un dépôt
+// public : n'importe qui pouvait lire le code et se connecter. Le premier
+// administrateur est désormais créé sur l'appareil, à la première ouverture
+// (voir crearPrimerUsuario). Les comptes déjà enregistrés sur un appareil
+// restent intacts : ils vivent dans localStorage, pas dans ce fichier.
+const DEFAULT_USUARIOS = [];
 
 // Charge admin depuis localStorage, ou valeurs par défaut
 let _adminRaw = {};
 try { _adminRaw = JSON.parse(localStorage.getItem('vs_admin') || '{}'); } catch(e) { _adminRaw = {}; }
 
-// S'assure que usuarios existe et contient les 3 utilisateurs
-// Si usuarios manquant ou vide → remet les défauts
-if (!_adminRaw.usuarios || !Array.isArray(_adminRaw.usuarios) || _adminRaw.usuarios.length === 0) {
-  _adminRaw.usuarios = DEFAULT_USUARIOS;
+// S'assure seulement que la liste existe.
+// La boucle qui réinjectait les comptes par défaut a été supprimée : elle
+// ressuscitait à chaque rechargement un utilisateur supprimé dans
+// Administración, et réécrivait les PIN d'usine.
+if (!_adminRaw.usuarios || !Array.isArray(_adminRaw.usuarios)) {
+  _adminRaw.usuarios = [];
 }
 
-// S'assure que chaque utilisateur par défaut existe (fusionne sans écraser les PINs modifiés)
-DEFAULT_USUARIOS.forEach(def => {
-  const existing = _adminRaw.usuarios.find(u => u.id === def.id);
-  if (!existing) _adminRaw.usuarios.push(def);
-});
+// Purge des PIN en clair conservés dans l'historique des changements.
+// L'onglet « Contraseñas » les affichait et les exportait en Excel.
+if (Array.isArray(_adminRaw.passwordChanges)) {
+  _adminRaw.passwordChanges.forEach(c => { if (c) delete c.nuevaPassword; });
+}
 
 let DB = {
   stock:        JSON.parse(localStorage.getItem('vs_stock')       || '{}'),
@@ -1575,10 +1621,90 @@ let DB = {
     backups:         _adminRaw.backups        || [],
     passwordChanges: _adminRaw.passwordChanges|| [],
     ubicaciones:     _adminRaw.ubicaciones    || [],
+    scanConfig:      _adminRaw.scanConfig     || { formats: [], muestras: [] },
   },
 };
 
 let currentUser = null;
+
+// ═══════════════════════════════════════════════════════════
+// CONTRASEÑAS — stockage par empreinte, jamais en clair
+//
+// Limite à connaître : cette application est entièrement côté navigateur.
+// Quiconque ouvre les outils de développement peut contourner l'écran de
+// connexion. Le hachage ne protège donc PAS contre un utilisateur
+// technique ; il évite qu'un PIN soit lisible d'un coup d'œil dans
+// localStorage, dans une sauvegarde ou dans un export Excel, et empêche
+// de réutiliser ailleurs un PIN que la personne emploie aussi par
+// ailleurs. Une vraie protection demanderait un serveur.
+// ═══════════════════════════════════════════════════════════
+
+const PIN_ITERACIONES = 100000;   // PBKDF2 : ~0,1 s par essai sur mobile
+
+function cryptoPinDisponible() {
+  return typeof crypto !== 'undefined' && crypto.subtle &&
+         typeof crypto.subtle.importKey === 'function';
+}
+
+function bytesAHex(buf) {
+  return Array.from(new Uint8Array(buf))
+    .map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function calcularHashPin(pin, saltHex) {
+  const enc = new TextEncoder();
+  const salt = new Uint8Array((saltHex.match(/../g) || []).map(h => parseInt(h, 16)));
+  const key = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PIN_ITERACIONES, hash: 'SHA-256' }, key, 256);
+  return bytesAHex(bits);
+}
+
+// Enregistre un PIN sous forme d'empreinte salée. Renvoie false si le
+// navigateur n'expose pas Web Crypto (contexte non sécurisé) : on retombe
+// alors sur l'ancien stockage en clair plutôt que de bloquer l'accès.
+async function definirPin(u, pin) {
+  if (!cryptoPinDisponible()) {
+    u.pin = pin; delete u.pinHash; delete u.pinSalt;
+    return false;
+  }
+  const saltHex = bytesAHex(crypto.getRandomValues(new Uint8Array(16)));
+  u.pinSalt = saltHex;
+  u.pinHash = await calcularHashPin(pin, saltHex);
+  delete u.pin;
+  return true;
+}
+
+// Vérifie un PIN et migre au passage les comptes encore stockés en clair.
+async function verificarPin(u, pin) {
+  if (!u || !pin) return false;
+
+  if (u.pinHash && u.pinSalt) {
+    try { return (await calcularHashPin(pin, u.pinSalt)) === u.pinHash; }
+    catch (e) { console.error('Verificación PIN:', e); return false; }
+  }
+
+  // Ancien format : PIN en clair dans localStorage.
+  if (typeof u.pin === 'string' && u.pin === pin) {
+    try { await definirPin(u, pin); saveDB(); } catch (e) {}
+    return true;
+  }
+  return false;
+}
+
+// ── Anti-essais répétés ──
+// Protège contre quelqu'un qui tente des PIN sur la tablette de l'atelier.
+// Sans effet contre les outils de développement : voir l'avertissement plus haut.
+const LOGIN_MAX_INTENTOS = 5;
+const LOGIN_BLOQUEO_MS   = 60000;
+
+function getLoginLock() {
+  try { return JSON.parse(localStorage.getItem('vs_login_lock') || '{"fails":0,"until":0}'); }
+  catch (e) { return { fails: 0, until: 0 }; }
+}
+function setLoginLock(o) {
+  try { localStorage.setItem('vs_login_lock', JSON.stringify(o)); } catch (e) {}
+}
 
 // URL du Google Apps Script de synchronisation
 const SYNC_URL = 'https://script.google.com/macros/s/AKfycbzrPOsUpi24hIrW_1q4AMZGgTpGrJ59z3hmDPx6co_jYZ3jZnY4JnpmfhrEsIY_nOJTHg/exec';
@@ -1767,7 +1893,7 @@ function volverALogin() {
   document.getElementById('cpSuccess').style.display = 'none';
 }
 
-function guardarNuevaPassword() {
+async function guardarNuevaPassword() {
   const username  = document.getElementById('cpUsername').value.trim().toUpperCase();
   const pinActual = document.getElementById('cpPinActual').value.trim();
   const pinNuevo  = document.getElementById('cpPinNuevo').value.trim();
@@ -1785,9 +1911,10 @@ function guardarNuevaPassword() {
   }
 
   // ── Vérifie dans DB.admin.usuarios (source de vérité persistée) ──
-  const adminUser = DB.admin.usuarios.find(u =>
-    u.prenom.toUpperCase() === username && u.pin === pinActual
+  const candidato = DB.admin.usuarios.find(u =>
+    (u.prenom || '').toUpperCase() === username
   );
+  const adminUser = (candidato && await verificarPin(candidato, pinActual)) ? candidato : null;
   if (!adminUser) {
     errEl.textContent = '⛔ Usuario o contraseña actual incorrectos.';
     errEl.style.display = 'block'; return;
@@ -1812,7 +1939,7 @@ function guardarNuevaPassword() {
   }
 
   // ── Met à jour dans DB.admin.usuarios (persiste dans localStorage) ──
-  adminUser.pin = pinNuevo;
+  await definirPin(adminUser, pinNuevo);
 
   // ── Enregistre le changement dans l'historique ──
   if (!DB.admin.passwordChanges) DB.admin.passwordChanges = [];
@@ -1821,7 +1948,8 @@ function guardarNuevaPassword() {
     usuario: adminUser.nom,
     login: adminUser.prenom,
     fecha: new Date().toISOString(),
-    nuevaPassword: pinNuevo,
+    // Le PIN lui-même n'est plus conservé : il était affiché en clair dans
+    // l'onglet « Contraseñas » et exporté tel quel en Excel.
   });
 
   // ── Sauvegarde dans localStorage immédiatement ──
@@ -1858,27 +1986,95 @@ function esAdmin(user) {
   return !!user && (user.id === 'u2' || user.role === 'Administrador');
 }
 
-function doLogin() {
+async function doLogin() {
+  const errEl    = document.getElementById('loginError');
   const username = (document.getElementById('usernameInput').value || '').trim().toUpperCase();
   const password = (document.getElementById('passwordInput').value || '').trim();
 
+  const echec = (msg) => {
+    errEl.textContent = msg;
+    errEl.classList.add('visible');
+    document.getElementById('passwordInput').value = '';
+    document.getElementById('passwordInput').focus();
+  };
+
+  // Blocage temporaire après plusieurs échecs
+  const lock = getLoginLock();
+  if (lock.until && Date.now() < lock.until) {
+    const seg = Math.ceil((lock.until - Date.now()) / 1000);
+    echec('⏳ Demasiados intentos. Espere ' + seg + ' s.');
+    return;
+  }
+
   // Lit TOUS les utilisateurs enregistrés (y compris ceux créés dans Administration)
   const users = getUsuariosActuales();
-
-  const found = users.find(u =>
+  const candidatos = users.filter(u =>
     ((u.nom || '').toUpperCase() === username || (u.prenom || '').toUpperCase() === username) &&
-    u.pin === password &&
     u.activo !== false
   );
 
-  if (found) {
-    document.getElementById('loginError').classList.remove('visible');
-    loginSuccess(found);
-  } else {
-    document.getElementById('loginError').classList.add('visible');
-    document.getElementById('passwordInput').value = '';
-    document.getElementById('passwordInput').focus();
+  let found = null;
+  for (const u of candidatos) {
+    if (await verificarPin(u, password)) { found = u; break; }
   }
+
+  if (found) {
+    setLoginLock({ fails: 0, until: 0 });
+    errEl.classList.remove('visible');
+    loginSuccess(found);
+    return;
+  }
+
+  const fails = (lock.fails || 0) + 1;
+  if (fails >= LOGIN_MAX_INTENTOS) {
+    setLoginLock({ fails: 0, until: Date.now() + LOGIN_BLOQUEO_MS });
+    echec('⏳ Demasiados intentos. Espere ' + (LOGIN_BLOQUEO_MS / 1000) + ' s.');
+  } else {
+    setLoginLock({ fails: fails, until: 0 });
+    echec('❌ Usuario o contraseña incorrectos');
+  }
+}
+
+// Première ouverture sur un appareil : crée le compte administrateur.
+async function crearPrimerUsuario() {
+  const err  = document.getElementById('puError');
+  const nom  = (document.getElementById('puNom').value || '').trim().toUpperCase();
+  const prn  = (document.getElementById('puPrenom').value || '').trim().toUpperCase();
+  const pin  = (document.getElementById('puPin').value || '').trim();
+  const pin2 = (document.getElementById('puPinConfirm').value || '').trim();
+
+  const falla = (m) => { err.textContent = m; err.style.display = 'block'; };
+  err.style.display = 'none';
+
+  if (!nom || !prn)        return falla('⛔ Complete el nombre y el login.');
+  if (!/^\d{4}$/.test(pin)) return falla('⛔ La contraseña debe tener exactamente 4 dígitos.');
+  if (pin !== pin2)         return falla('⛔ Las contraseñas no coinciden.');
+
+  const u = { id: 'u' + Date.now(), nom: nom, prenom: prn,
+              role: 'Administrador', activo: true,
+              createdAt: new Date().toISOString() };
+  await definirPin(u, pin);
+
+  DB.admin.usuarios = [u];
+  syncUsers();
+  saveDB();
+
+  document.getElementById('primerUsoSection').style.display = 'none';
+  document.getElementById('loginSection').style.display = 'block';
+  document.getElementById('usernameInput').value = prn;
+  document.getElementById('passwordInput').value = '';
+  document.getElementById('passwordInput').focus();
+}
+
+// Affiche l'écran de création si aucun compte n'existe sur cet appareil.
+function comprobarPrimerUso() {
+  const hay = Array.isArray(DB.admin.usuarios) && DB.admin.usuarios.length > 0;
+  const secLogin  = document.getElementById('loginSection');
+  const secPrimer = document.getElementById('primerUsoSection');
+  if (!secLogin || !secPrimer) return;
+  secLogin.style.display  = hay ? 'block' : 'none';
+  secPrimer.style.display = hay ? 'none'  : 'block';
+  return hay;
 }
 
 // Permet de se connecter en appuyant sur Entrée
@@ -4367,6 +4563,7 @@ function showAdminTab(tab) {
   if (tab === 'emails')     renderEmailArchive();
   if (tab === 'ubicaciones') renderUbicaciones();
   if (tab === 'passwords')  renderPasswordHistory();
+  if (tab === 'codigo')     renderScanConfig();
 }
 
 // ── USUARIOS ──
@@ -4435,7 +4632,7 @@ function editarUsuario(id) {
   document.getElementById('modalUsuario').style.display = 'block';
 }
 
-function guardarUsuario() {
+async function guardarUsuario() {
   const id = document.getElementById('usuarioId').value;
   const nom = document.getElementById('usuarioNom').value.trim().toUpperCase();
   const prenom = document.getElementById('usuarioPrenom').value.trim().toUpperCase();
@@ -4450,7 +4647,7 @@ function guardarUsuario() {
     const u = DB.admin.usuarios.find(x => x.id === id);
     if (u) {
       u.nom = nom; u.prenom = prenom; u.role = role; u.activo = activo;
-      if (pin && /^\d{4}$/.test(pin)) u.pin = pin;
+      if (pin && /^\d{4}$/.test(pin)) await definirPin(u, pin);
     }
   } else {
     // Nouveau
@@ -4459,7 +4656,8 @@ function guardarUsuario() {
     const dup = DB.admin.usuarios.find(x => (x.prenom || '').toUpperCase() === prenom || (x.nom || '').toUpperCase() === nom);
     if (dup) { alert('⛔ Ya existe un usuario con ese nombre o login: ' + dup.nom); return; }
     const newId = 'u' + Date.now();
-    const newUser = { id: newId, nom, prenom, role, pin, activo, createdAt: new Date().toISOString() };
+    const newUser = { id: newId, nom, prenom, role, activo, createdAt: new Date().toISOString() };
+    await definirPin(newUser, pin);
     DB.admin.usuarios.push(newUser);
   }
 
@@ -5243,7 +5441,7 @@ function renderPasswordHistory() {
       '<td style="padding:8px; color:#475569;">' + d.toLocaleDateString('es-ES') + '</td>' +
       '<td style="padding:8px; color:#475569;">' + d.toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit', second:'2-digit'}) + '</td>' +
       '<td style="padding:8px; text-align:center;">' +
-        '<span style="background:#FEF3C7; color:#92400E; padding:3px 10px; border-radius:8px; font-family:monospace; font-weight:700; letter-spacing:2px;">' + (c.nuevaPassword || '****') + '</span>' +
+        '<span style="background:#F1F5F9; color:#64748B; padding:3px 10px; border-radius:8px; font-family:monospace; font-weight:700; letter-spacing:2px;" title="Las contraseñas no se guardan">••••</span>' +
       '</td>' +
       '</tr>';
   });
@@ -5262,7 +5460,7 @@ function exportPasswordsExcel() {
       c.login || '—',
       d.toLocaleDateString('es-ES'),
       d.toLocaleTimeString('es-ES'),
-      c.nuevaPassword || '—'
+      '••••'
     ];
   });
   downloadXLSX('GPS_BENICARLO_Contraseñas_' + new Date().toLocaleDateString('es-ES').replace(/\//g,'-') + '.xls', rows, headers);
@@ -5507,6 +5705,16 @@ let scanCooldownUntil = 0;
 let scanRejectUntil = 0;
 let scanWatchdogTimer = null;
 let scanLastTickAt = 0;
+let scanCalibrando = false;      // true pendant la photo de calibrage
+let scanFormatsActivos = [];     // formats réellement passés au détecteur
+
+// Liste de secours, utilisée seulement si le navigateur n'expose pas
+// BarcodeDetector.getSupportedFormats(). Volontairement large.
+const SCAN_FORMATS_FALLBACK = [
+  'code_128', 'code_39', 'code_93', 'codabar', 'itf',
+  'ean_13', 'ean_8', 'upc_a', 'upc_e',
+  'qr_code', 'data_matrix', 'pdf417', 'aztec'
+];
 
 const FIELD_LABELS = {
   recProd:     'PRODUCTO',
@@ -5524,6 +5732,10 @@ const FIELD_LABELS = {
 
 };
 
+// Ces expressions ne REJETTENT plus rien : elles servent uniquement à aiguiller
+// automatiquement un code vers le bon champ quand une même étiquette porte
+// plusieurs codes (produit + lote). Un code qui ne correspond à aucune d'elles
+// est malgré tout accepté, dans le champ demandé à l'écran (voir handleCodesFound).
 const FIELD_VALIDATORS = {
   recProd:     { regex: /^[A-Z]{1,6}\d{1,3}(\.\d+)?[A-Z0-9]{0,6}-\d{2,4}\/\d{2,4}$/, msg: 'Formato: FL8-321/214' },
   recNum:      { regex: /^\d{11}[A-Z]$/, msg: 'Formato: 11 dígitos + 1 letra (ej: 22325100518C)' },
@@ -5544,6 +5756,9 @@ const FIELD_VALIDATORS = {
 let scanParentModalId = null; // mémorise le modal parent pour le rouvrir après
 
 function openScanner(targetFieldId) {
+  scanCalibrando = false;
+  const blocManual = document.getElementById('scanManualBlock');
+  if (blocManual) blocManual.style.display = '';
   scanTargetQueue = Array.isArray(targetFieldId) ? targetFieldId.slice() : [targetFieldId];
   scanFoundCodes = {};
   scanCooldownUntil = 0;
@@ -5594,8 +5809,22 @@ function stopWatchdog() {
 
 function updateScanStatus(extra) {
   const statusEl = document.getElementById('scanStatusMsg');
-  const next = scanTargetQueue[0];
-  let html = '📷 Apunte al código de barras <strong>' + (FIELD_LABELS[next] || 'demandé') + '</strong>';
+  if (!statusEl) return;
+  let html;
+
+  if (scanCalibrando) {
+    html = '\ud83c\udfaf Apunte al c\u00f3digo de barras de su etiqueta' +
+           '<br><span style="font-size:12px; opacity:0.8">La aplicaci\u00f3n reconocer\u00e1 su modelo autom\u00e1ticamente</span>';
+  } else {
+    const next = scanTargetQueue[0];
+    html = '\ud83d\udcf7 Apunte al c\u00f3digo de barras <strong>' + (FIELD_LABELS[next] || 'demand\u00e9') + '</strong>';
+    const conf = getScanFormatsConfigurados();
+    if (conf.length) {
+      html += '<br><span style="font-size:12px; opacity:0.75">Modelo configurado : ' +
+              conf.map(nombreFormatoCodigo).join(', ') + '</span>';
+    }
+  }
+
   if (extra) html = extra + '<br>' + html;
   statusEl.innerHTML = html;
 }
@@ -5613,11 +5842,36 @@ async function startCamera() {
     await video.play();
 
     if ('BarcodeDetector' in window) {
-      // Uniquement Code 128 et Code 39 (formats réellement utilisés sur ces étiquettes).
-      // EAN-13, QR, Data Matrix, etc. sont volontairement exclus pour éviter les faux positifs.
-      scanDetector = new BarcodeDetector({
-        formats: ['code_128', 'code_39', 'code_93', 'codabar', 'itf', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code', 'data_matrix']
-      });
+      // L'application doit accepter N'IMPORTE QUELLE étiquette, quel que soit le
+      // fournisseur. On demande donc au navigateur la liste complète des formats
+      // qu'il sait lire (Code 128/39/93, Codabar, ITF, EAN-8/13, UPC-A/E, QR,
+      // Data Matrix, PDF417, Aztec...) au lieu de figer une liste dans le code.
+      let formats = SCAN_FORMATS_FALLBACK;
+      try {
+        if (typeof BarcodeDetector.getSupportedFormats === 'function') {
+          const supported = await BarcodeDetector.getSupportedFormats();
+          if (Array.isArray(supported) && supported.length) {
+            formats = supported.filter(f => f !== 'unknown');
+          }
+        }
+      } catch (e) { /* pas de getSupportedFormats : on garde la liste de secours */ }
+
+      // Si l'opérateur a calibré l'application sur son étiquette
+      // (Administración > Código barras), on ne lit QUE ce ou ces formats :
+      // détection plus rapide et plus aucun faux positif. Pendant le calibrage
+      // lui-même on garde au contraire tous les formats, puisque l'objectif est
+      // justement d'identifier l'étiquette.
+      scanFormatsActivos = formats;
+      if (!scanCalibrando) {
+        const retenus = getScanFormatsConfigurados().filter(f => formats.includes(f));
+        if (retenus.length) { formats = retenus; scanFormatsActivos = retenus; }
+      }
+
+      try {
+        scanDetector = new BarcodeDetector({ formats });
+      } catch (e) {
+        scanDetector = new BarcodeDetector(); // dernier recours : réglages par défaut
+      }
       updateScanStatus();
       scanRunning = true;
       detectLoop();
@@ -5652,6 +5906,17 @@ function detectLoop() {
     let detectedCodes = [];
     try {
       const codes = await scanDetector.detect(canvas);
+
+      // Mode calibrage : on ne remplit aucun champ, on identifie le MODÈLE
+      // de l'étiquette (c.format, fourni par BarcodeDetector) et on le mémorise.
+      if (scanCalibrando) {
+        if (codes.length) {
+          try { calibrarConCodigos(codes); } catch(e) { console.error('Calibrage:', e); }
+        }
+        scanRaf = requestAnimationFrame(tick);
+        return;
+      }
+
       detectedCodes = codes.map(c => c.rawValue.trim());
     } catch(e) { /* erreur de détection caméra : on ignore, on continue la boucle */ }
 
@@ -5671,22 +5936,39 @@ function detectLoop() {
 // Cela évite le problème où 2 codes sont visibles simultanément a l'écran mais le
 // detector ne "voit" toujours que le même, bloquant la progression vers le 2e champ.
 function handleCodesFound(codes) {
-  for (const code of codes) {
-    if (scanFoundCodes[code]) continue;
-    let matched = false;
-    for (let i = 0; i < scanTargetQueue.length; i++) {
-      const field = scanTargetQueue[i];
+  const nouveaux = (codes || []).filter(c => c && !scanFoundCodes[c]);
+  if (!nouveaux.length) return;
+
+  // ── Passe 1 : aiguillage automatique ──
+  // Un code dont le contenu correspond au format attendu d'un champ y va
+  // directement. C'est ce qui permet, sur une étiquette portant à la fois le
+  // produit et le lote, de remplir les deux champs d'un seul cadrage sans
+  // risque d'inversion.
+  const restants = [];
+  for (const code of nouveaux) {
+    let place = false;
+    for (const field of scanTargetQueue.slice()) {
       const validator = FIELD_VALIDATORS[field];
       if (validator && validator.regex.test(code)) {
         acceptCode(field, code);
-        matched = true;
+        place = true;
         break;
       }
     }
-    if (!matched) {
-      const fieldLibre = scanTargetQueue.find(f => !FIELD_VALIDATORS[f]);
-      if (fieldLibre) acceptCode(fieldLibre, code);
-    }
+    if (!place) restants.push(code);
+  }
+
+  // ── Passe 2 : acceptation universelle ──
+  // Un code qui ne ressemble à aucun format connu n'est plus ignoré : il est
+  // affecté au champ actuellement demandé à l'écran (celui qu'annonce
+  // updateScanStatus). Quand plusieurs champs restent à remplir, on n'en
+  // accepte qu'UN par image : l'opérateur vise un code à la fois et garde
+  // ainsi la maîtrise de l'ordre produit / lote.
+  for (const code of restants) {
+    const field = scanTargetQueue[0];
+    if (!field) break;
+    acceptCode(field, code);
+    if (scanTargetQueue.length > 0) break;
   }
 }
 
@@ -5802,6 +6084,9 @@ function stopCamera() {
 function closeScanner() {
   stopCamera();
   stopWatchdog();
+  scanCalibrando = false;
+  const blocManual = document.getElementById('scanManualBlock');
+  if (blocManual) blocManual.style.display = '';
   document.getElementById('modalScanner').style.display = 'none';
   // Remet le modal parent au premier plan
   if (scanParentModalId) {
@@ -5812,17 +6097,209 @@ function closeScanner() {
 }
 
 function validateManualScan() {
-  const val = document.getElementById('scanManualInp').value.trim();
+  const inp = document.getElementById('scanManualInp');
+  const val = (inp.value || '').trim();
   if (!val) return;
-  scanRunning = false;
-  handleCodeFound(val);
+
+  // Correction : cette fonction appelait handleCodeFound() (au singulier), qui
+  // n'existe nulle part — la saisie manuelle levait une ReferenceError et ne
+  // faisait donc strictement rien. C'est pourtant le recours quand la caméra
+  // n'arrive pas à lire une étiquette abîmée.
+  const avant = scanTargetQueue.length;
+  handleCodesFound([val]);
+  inp.value = '';
+  if (scanTargetQueue.length === avant) {
+    updateScanStatus('⚠️ Código ya registrado en este escaneo');
+  }
 }
 
+
+// ═══════════════════════════════════════════════════════════
+// MODÈLE DE CODE-BARRES — calibrage par photo
+// L'opérateur photographie une fois l'étiquette de son fournisseur :
+// BarcodeDetector renvoie le format du code lu (code_128, qr_code...), on le
+// mémorise, et le scanner ne travaille ensuite qu'avec ce modèle.
+// ═══════════════════════════════════════════════════════════
+
+const NOMBRES_FORMATO = {
+  code_128: 'Code 128', code_39: 'Code 39', code_93: 'Code 93',
+  codabar: 'Codabar', itf: 'ITF (entrelazado 2 de 5)',
+  ean_13: 'EAN-13', ean_8: 'EAN-8', upc_a: 'UPC-A', upc_e: 'UPC-E',
+  qr_code: 'QR Code', data_matrix: 'Data Matrix',
+  pdf417: 'PDF417', aztec: 'Aztec'
+};
+
+function nombreFormatoCodigo(f) {
+  return NOMBRES_FORMATO[f] || String(f || '').toUpperCase();
+}
+
+function scanEsc(t) {
+  return String(t == null ? '' : t)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// Config toujours valide, même si localStorage contient d'anciennes données.
+function getScanConfig() {
+  if (!DB.admin.scanConfig || typeof DB.admin.scanConfig !== 'object') {
+    DB.admin.scanConfig = { formats: [], muestras: [] };
+  }
+  const c = DB.admin.scanConfig;
+  if (!Array.isArray(c.formats))  c.formats  = [];
+  if (!Array.isArray(c.muestras)) c.muestras = [];
+  return c;
+}
+
+function getScanFormatsConfigurados() {
+  return getScanConfig().formats.slice();
+}
+
+// Ouvre la caméra en mode calibrage : aucun champ n'est rempli.
+function openScannerCalibracion() {
+  scanCalibrando = true;
+  scanTargetQueue = [];
+  scanFoundCodes  = {};
+  scanCooldownUntil = 0;
+  scanRejectUntil   = 0;
+  scanParentModalId = null;
+
+  // Rien à saisir au clavier ici : on cherche un modèle, pas une valeur.
+  const blocManual = document.getElementById('scanManualBlock');
+  if (blocManual) blocManual.style.display = 'none';
+
+  const scannerEl = document.getElementById('modalScanner');
+  scannerEl.style.display = 'block';
+  scannerEl.style.zIndex  = '99999';
+  updateScanStatus();
+  startCamera();
+  startWatchdog();
+}
+
+// Appelée par detectLoop dès qu'un code est vu pendant le calibrage.
+function calibrarConCodigos(codes) {
+  const lu = (codes || []).find(c => c && c.format && c.format !== 'unknown' &&
+                                      (c.rawValue || '').trim());
+  if (!lu) return;   // lecture inexploitable : on laisse la boucle réessayer
+
+  const formato = String(lu.format).toLowerCase();
+  const valor   = String(lu.rawValue).trim();
+
+  scanRunning = false;
+  bip();
+  if (navigator.vibrate) navigator.vibrate([80]);
+
+  const cfg = getScanConfig();
+  const nuevo = !cfg.formats.includes(formato);
+  if (nuevo) cfg.formats.push(formato);
+  cfg.muestras.push({
+    format: formato, valor: valor,
+    fecha: new Date().toISOString(),
+    usuario: (currentUser && currentUser.nom) || '—'
+  });
+  DB.admin.scanConfig = cfg;
+  saveDB();
+
+  try {
+    logMouvement('Config', valor,
+      'Modelo de código de barras memorizado : ' + nombreFormatoCodigo(formato));
+  } catch (e) {}
+
+  const statusEl = document.getElementById('scanStatusMsg');
+  if (statusEl) {
+    statusEl.innerHTML =
+      '✅ <strong>' + scanEsc(nombreFormatoCodigo(formato)) + '</strong> ' +
+      (nuevo ? 'memorizado' : 'ya estaba configurado') +
+      '<br><span style="font-family:monospace; font-size:12px">' + scanEsc(valor) + '</span>';
+  }
+
+  setTimeout(() => {
+    closeScanner();
+    try { renderScanConfig(); } catch (e) {}
+  }, 1500);
+}
+
+function borrarFormatoScan(formato) {
+  const cfg = getScanConfig();
+  cfg.formats  = cfg.formats.filter(f => f !== formato);
+  cfg.muestras = cfg.muestras.filter(m => m.format !== formato);
+  DB.admin.scanConfig = cfg;
+  saveDB();
+  renderScanConfig();
+}
+
+function resetScanConfig() {
+  DB.admin.scanConfig = { formats: [], muestras: [] };
+  saveDB();
+  renderScanConfig();
+}
+
+function renderScanConfig() {
+  const box = document.getElementById('scanConfigEstado');
+  if (!box) return;
+
+  const cfg = getScanConfig();
+
+  if (!cfg.formats.length) {
+    box.innerHTML =
+      '<div class="admin-card" style="border-left:3px solid #94A3B8;">' +
+        '<div style="font-weight:600; margin-bottom:4px;">Sin configurar</div>' +
+        '<div style="font-size:12px; color:#475569;">' +
+          'La aplicación acepta actualmente <strong>todos</strong> los modelos de ' +
+          'código de barras que reconoce el navegador.' +
+        '</div>' +
+      '</div>';
+    return;
+  }
+
+  let html =
+    '<div class="admin-card" style="border-left:3px solid #059669;">' +
+      '<div style="font-weight:600; color:#065F46; margin-bottom:4px;">' +
+        '✅ Modelo' + (cfg.formats.length > 1 ? 's' : '') + ' en uso' +
+      '</div>' +
+      '<div style="font-size:12px; color:#475569;">' +
+        'El escáner solo lee: <strong>' +
+        cfg.formats.map(f => scanEsc(nombreFormatoCodigo(f))).join(', ') +
+        '</strong>' +
+      '</div>' +
+    '</div>';
+
+  cfg.formats.forEach(f => {
+    const ultima = cfg.muestras.filter(m => m.format === f).slice(-1)[0];
+    html +=
+      '<div class="admin-card" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">' +
+        '<div style="min-width:0;">' +
+          '<div style="font-weight:600;">' + scanEsc(nombreFormatoCodigo(f)) + '</div>' +
+          (ultima
+            ? '<div style="font-size:11px; color:#64748B; font-family:monospace; overflow-wrap:anywhere;">' +
+                scanEsc(ultima.valor) + '</div>' +
+              '<div style="font-size:11px; color:#94A3B8;">' +
+                new Date(ultima.fecha).toLocaleString() + ' · ' + scanEsc(ultima.usuario) +
+              '</div>'
+            : '') +
+        '</div>' +
+        '<button onclick="borrarFormatoScan(\'' + scanEsc(f) + '\')" ' +
+          'style="background:#FEE2E2; color:#DC2626; border:none; border-radius:7px; ' +
+          'padding:7px 12px; font-size:12px; cursor:pointer; width:auto; margin:0; flex-shrink:0;">' +
+          '🗑️ Quitar</button>' +
+      '</div>';
+  });
+
+  html +=
+    '<button onclick="resetScanConfig()" ' +
+      'style="width:100%; background:#F1F5F9; color:#475569; border:1px solid #E2E8F0; ' +
+      'border-radius:8px; padding:11px; font-size:13px; cursor:pointer; margin:10px 0 0 0;">' +
+      '↩️ Aceptar de nuevo todos los modelos</button>';
+
+  box.innerHTML = html;
+}
 
 // ═══════════════════════════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════════════════════════
 document.addEventListener('DOMContentLoaded', function() {
+  // Aucun compte sur cet appareil → écran de création de l'administrateur
+  try { comprobarPrimerUso(); } catch (e) { console.error(e); }
+
   const u = document.getElementById('usernameInput');
   if (u) u.focus();
 

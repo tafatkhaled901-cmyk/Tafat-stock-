@@ -1625,6 +1625,9 @@ let DB = {
   },
 };
 
+// Le stock enregistré n'est qu'un cache : on le recalcule au démarrage
+recalcularStock();
+
 let currentUser = null;
 
 // ═══════════════════════════════════════════════════════════
@@ -1728,6 +1731,7 @@ function setSyncStatus(state) {
 }
 
 function saveDB() {
+  recalcularStock();
   // Sauvegarde locale immédiate et fiable
   localStorage.setItem('vs_stock', JSON.stringify(DB.stock));
   localStorage.setItem('vs_entrees', JSON.stringify(DB.entrees));
@@ -1792,13 +1796,15 @@ function loadFromSheets() {
       }
 
       // Charge toutes les données disponibles depuis Google Sheets
-      if (data.stock)        DB.stock        = data.stock;
       if (data.entrees)      DB.entrees      = data.entrees;
       if (data.casses)       DB.casses       = data.casses;
       if (data.sorties)      DB.sorties      = data.sorties;
       if (data.mouvements)   DB.mouvements   = data.mouvements;
       if (data.emailArchive) DB.emailArchive = data.emailArchive;
       if (data.fpcTable)     FPC_TABLE       = Object.assign({}, FPC_TABLE_DEFAULT, data.fpcTable);
+
+      // data.stock est ignoré : le total se déduit des journaux reçus
+      recalcularStock();
 
       // Sauvegarde locale
       localStorage.setItem('vs_stock',      JSON.stringify(DB.stock));
@@ -1832,31 +1838,119 @@ setInterval(loadFromSheets, 30000);
 // Journal centralisé : enregistre TOUTE opération liée a un contenant.
 // type: 'Entrée' | 'Casse' | 'Sortie' | 'Suppression' | 'Transfert' (futur)
 // ═══════════════════════════════════════════════════════════
-// FONCTION CENTRALE — Hojas Conformes
-// Feuilles initiales − total casses sur ce lote
-// Utilisée partout : stock, sorties, bons, historique
+// STOCK CALCULÉ DEPUIS LES JOURNAUX
+//
+// DB.stock n'est plus un compteur que chaque opération incrémente : c'est
+// un résultat, recalculé par recalcularStock() à chaque sauvegarde et à
+// chaque chargement. Ne jamais écrire dans DB.stock ailleurs : ajouter un
+// enregistrement daté au journal concerné, le total suivra.
+//
+// Pour chaque lote, les événements sont relus dans l'ordre des DATES
+// (jamais dans l'ordre des tableaux) et découpés en cycles :
+//   recepción → … → salida ou retirada, puis éventuellement une nouvelle
+//   recepción (nouveau cycle) ou un retorno (le cycle est rouvert).
+// Seul un cycle encore ouvert compte dans le stock, pour
+//   hojas reçues − roturas + corrections (manuelles et d'inventaire).
+// Une caisse sortie compte donc zéro : une rotura déclarée dessus, avant
+// ou après la salida, ne peut plus être déduite une seconde fois.
 // ═══════════════════════════════════════════════════════════
-function getHojasConformes(num) {
-  const entry = DB.entrees.slice().reverse().find(e => e.num === num);
-  if (!entry) return 0;
-  const hojasInit = Number(entry.feuilles) || Number(entry.hojas) || 0;
-  const totalCasses = DB.casses
-    .filter(c => c.num === num)
-    .reduce((sum, c) => sum + (Number(c.qty) || 0), 0);
-  return Math.max(0, hojasInit - totalCasses);
+function construirLotes(entrees, sorties, casses, mouvements) {
+  const eventos = new Map();
+  const anadir = (reg, tipo, orden, sinFecha) => {
+    if (!reg || !reg.num) return;
+    const t = Date.parse(reg.date);
+    if (!eventos.has(reg.num)) eventos.set(reg.num, []);
+    eventos.get(reg.num).push({ t: isNaN(t) ? sinFecha : t, orden, tipo, reg });
+  };
+  // orden départage deux événements de même date
+  entrees.forEach(e => anadir(e, 'recepcion', 0, -Infinity));
+  casses.forEach(c => anadir(c, 'rotura', 1, Infinity));
+  sorties.forEach(s => anadir(s, 'cierre', 2, Infinity));
+  mouvements.forEach(m => {
+    if (m.type === 'Suppression') anadir(m, 'cierre', 2, Infinity);
+    else if (m.retorno) anadir(m, 'retorno', 3, Infinity);
+    else if (m.correction) anadir(m, 'ajuste', 1, Infinity);
+  });
+
+  const lotes = new Map();
+  eventos.forEach((evs, num) => {
+    evs.sort((a, b) => a.t === b.t ? a.orden - b.orden : (a.t < b.t ? -1 : 1));
+    const ciclos = [];
+    let actual = null;
+    // Rotura ou correction antérieure à la réception (horloges décalées
+    // entre deux appareils) : rattachée au premier cycle.
+    let rotasPrevias = 0, ajustePrevio = 0;
+    evs.forEach(({ tipo, reg }) => {
+      if (tipo === 'recepcion') {
+        // Même caisse reçue deux fois sans être sortie : comptée une fois
+        if (actual && !actual.cierre) { actual.entradas.push(reg); return; }
+        actual = {
+          recepcion: reg, entradas: [reg], cierre: null,
+          init: Number(reg.feuilles) || Number(reg.hojas) || 0,
+          rotas: rotasPrevias, ajuste: ajustePrevio
+        };
+        rotasPrevias = 0; ajustePrevio = 0;
+        ciclos.push(actual);
+      } else if (tipo === 'rotura') {
+        const q = Number(reg.qty) || 0;
+        if (actual) actual.rotas += q; else rotasPrevias += q;
+      } else if (tipo === 'ajuste') {
+        const q = Number(reg.qty) || 0;
+        if (actual) actual.ajuste += q; else ajustePrevio += q;
+      } else if (tipo === 'cierre') {
+        if (actual && !actual.cierre) actual.cierre = reg;
+      } else if (tipo === 'retorno') {
+        if (actual) actual.cierre = null;
+      }
+    });
+    ciclos.forEach(c => { c.conformes = Math.max(0, c.init - c.rotas + c.ajuste); });
+    if (ciclos.length) lotes.set(num, ciclos);
+  });
+  return lotes;
 }
 
-function getHojasInit(num) {
-  const entry = DB.entrees.slice().reverse().find(e => e.num === num);
-  if (!entry) return 0;
-  return Number(entry.feuilles) || Number(entry.hojas) || 0;
+// Tous les lotes, en une seule lecture des journaux : Map num → cycles
+function getLotes() {
+  return construirLotes(DB.entrees, DB.sorties, DB.casses, DB.mouvements);
 }
 
-function getTotalCasses(num) {
-  return DB.casses
-    .filter(c => c.num === num)
-    .reduce((sum, c) => sum + (Number(c.qty) || 0), 0);
+// Cycle le plus récent d'un lote, ou null s'il n'a jamais été reçu
+function getLote(num) {
+  const suyo = x => x && x.num === num;
+  const ciclos = construirLotes(DB.entrees.filter(suyo), DB.sorties.filter(suyo),
+    DB.casses.filter(suyo), DB.mouvements.filter(suyo)).get(num);
+  return ciclos ? ciclos[ciclos.length - 1] : null;
 }
+
+function estaEnStock(num) {
+  const l = getLote(num);
+  return !!l && !l.cierre;
+}
+
+// Cycle auquel appartient une ligne précise de DB.entrees
+function cicloDeEntrada(lotes, e) {
+  return (lotes.get(e.num) || []).find(c => c.entradas.includes(e)) ||
+    { recepcion: e, cierre: null, init: Number(e.feuilles) || 0, rotas: 0, ajuste: 0, conformes: Number(e.feuilles) || 0 };
+}
+
+function recalcularStock() {
+  const stock = {};
+  getLotes().forEach(ciclos => {
+    const l = ciclos[ciclos.length - 1];
+    if (l.cierre) return;
+    const prod = l.recepcion.prod || '—';
+    if (!stock[prod]) stock[prod] = { f: 0, c: 0 };
+    stock[prod].f += l.conformes;
+    stock[prod].c += Number(l.recepcion.nb) || 1;
+  });
+  DB.stock = stock;
+  return stock;
+}
+
+// Hojas du cycle en cours : reçues, rotas, et conformes (reçues − rotas ± corrections)
+function getHojasConformes(num) { const l = getLote(num); return l ? l.conformes : 0; }
+function getHojasInit(num)      { const l = getLote(num); return l ? l.init : 0; }
+function getTotalCasses(num)    { const l = getLote(num); return l ? l.rotas : 0; }
 
 function logMouvement(type, num, detail) {
   DB.mouvements.push({
@@ -2413,7 +2507,7 @@ function ventaOnCodeScanned(code) {
     return;
   }
 
-  const dejaSorti = DB.sorties.some(s => s.num === code);
+  const dejaSorti = !estaEnStock(code);
   if (dejaSorti) {
     alert('⛔ El lote ' + code + ' ya fue RETIRADO del stock.');
     return;
@@ -2474,11 +2568,6 @@ function saveSalidaVenta() {
     // ── Hojas conformes = initiales − casses déclarées ──
     const feuilles = getHojasConformes(num);
     const nb = Number(entry.nb) || 1;
-
-    if (DB.stock[prod]) {
-      DB.stock[prod].f = Math.max(0, DB.stock[prod].f - feuilles);
-      DB.stock[prod].c = Math.max(0, DB.stock[prod].c - nb);
-    }
 
     DB.sorties.push({ prod, num, feuilles, nb, client: cliente, pedido, tipo: 'Venta', date: new Date().toISOString() });
     logMouvement('Sortie', num, prod + ' · Venta · Pedido ' + pedido + ' · -' + feuilles + ' hojas conformes');
@@ -2608,7 +2697,7 @@ function traspasoOnCodeScanned(code) {
   const entry = DB.entrees.slice().reverse().find(e => e.num === code);
   if (!entry) { alert('⚠️ Lote ' + code + ' no encontrado en recepciones.'); return; }
   if (traspasoScannedNums.includes(code)) { alert('⛔ El lote ' + code + ' ya fue escaneado.'); return; }
-  const dejaSorti = DB.sorties.some(s => s.num === code);
+  const dejaSorti = !estaEnStock(code);
   if (dejaSorti) { alert('⛔ El lote ' + code + ' ya fue RETIRADO del stock.'); return; }
 
   traspasoScannedNums.push(code);
@@ -2656,11 +2745,6 @@ function saveTraspaso() {
     const feuilles = getHojasConformes(num);
     const nb = Number(entry.nb) || 1;
 
-    if (DB.stock[prod]) {
-      DB.stock[prod].f = Math.max(0, DB.stock[prod].f - feuilles);
-      DB.stock[prod].c = Math.max(0, DB.stock[prod].c - nb);
-    }
-
     DB.sorties.push({ prod, num, feuilles, nb, client: dest, tipo: 'Traspaso', date: new Date().toISOString() });
     logMouvement('Traspaso', num, prod + ' · Traspaso → ' + dest + ' · -' + feuilles + ' hojas conformes');
     totalHojas += feuilles;
@@ -2693,19 +2777,16 @@ function saveRetorno() {
 
   const estadoLabel = { cuarentena: '⚠️ Cuarentena', bueno: '✅ Buen estado', destruir: '❌ A destruir' }[estado];
 
-  // Si buen estado, vuelve al stock
-  if (estado === 'bueno' && prod) {
-    if (!DB.stock[prod]) DB.stock[prod] = { f: 0, c: 0 };
-    const entry = DB.entrees.find(e => e.num === num);
-    const hojas = entry ? entry.feuilles : 0;
-    DB.stock[prod].f += hojas;
-    DB.stock[prod].c += 1;
-
-    // Elimina de las salidas si estaba marcado como salido
-    DB.sorties = DB.sorties.filter(s => s.num !== num);
+  // Si buen estado, vuelve al stock con las hojas que tenía al salir
+  const vuelve = estado === 'bueno' && !!getLote(num);
+  if (vuelve) {
+    // Elimina de las salidas la que se anula (no las de recepciones anteriores)
+    const cierre = getLote(num).cierre;
+    DB.sorties = DB.sorties.filter(s => s !== cierre);
   }
 
   logMouvement('Entrée', num, (prod || '?') + ' · Retorno Cliente · ' + estadoLabel + (motivo ? ' · ' + motivo : '') + (cliente ? ' · ' + cliente : ''));
+  if (vuelve) DB.mouvements[DB.mouvements.length - 1].retorno = true; // rouvre le lote (voir construirLotes)
   saveDB();
   closeModal('modalRetorno');
 
@@ -2714,7 +2795,7 @@ function saveRetorno() {
   document.getElementById('retornoMotivo').value = '';
   document.getElementById('retornoCliente').value = '';
 
-  alert('↩️ Retorno registrado\nEstado: ' + estadoLabel + (estado === 'bueno' ? '\nProducto vuelto al stock.' : ''));
+  alert('↩️ Retorno registrado\nEstado: ' + estadoLabel + (vuelve ? '\nProducto vuelto al stock.' : estado === 'bueno' ? '\n⚠️ Lote no encontrado en recepciones: el stock no cambia.' : ''));
 }
 
 // ─── Corrección Append-Only ───
@@ -2744,8 +2825,6 @@ function saveCorreccion() {
   if (!num) { alert('⛔ Ingrese el N° de lote a corregir.'); return; }
   if (!motivo) { alert('⛔ Indique el motivo de la corrección.'); return; }
 
-  const entry = DB.entrees.find(e => e.num === num);
-  const prod = entry ? entry.prod : '?';
   const qtySignee = tipo === '+' ? qty : -qty;
 
   // Append-Only : on ajoute une ligne corrective
@@ -2759,11 +2838,6 @@ function saveCorreccion() {
     qty: qtySignee
   });
 
-  // Mise à jour du stock
-  if (entry && DB.stock[prod]) {
-    DB.stock[prod].f = Math.max(0, DB.stock[prod].f + qtySignee);
-  }
-
   saveDB();
   closeModal('modalCorreccion');
   document.getElementById('corrLote').value = '';
@@ -2771,7 +2845,8 @@ function saveCorreccion() {
   document.getElementById('corrMotivo').value = '';
   document.getElementById('corrQty').value = '1';
 
-  alert('✓ Corrección registrada\n' + (tipo === '+' ? '+' : '-') + qty + ' hojas · ' + motivo + '\n\nEl registro original NO ha sido modificado.');
+  alert('✓ Corrección registrada\n' + (tipo === '+' ? '+' : '-') + qty + ' hojas · ' + motivo + '\n\nEl registro original NO ha sido modificado.' +
+    (estaEnStock(num) ? '' : '\n⚠️ Este lote no está en stock: el total no cambia.'));
 }
 
 // Auto-remplit la référence produit dans Traspaso depuis le N° Lote
@@ -2907,14 +2982,14 @@ function saveRec() {
 
   // ── 3. Anti-doublon ──
   const dejaRecu  = DB.entrees.some(e => e.num === num);
-  const dejaSorti = DB.sorties.some(s => s.num === num);
+  const enStock   = estaEnStock(num);
   const isMagasinero = currentUser && currentUser.role === 'Magasinero';
 
-  if (dejaRecu && !dejaSorti) {
+  if (enStock) {
     alert('⛔ El lote ' + num + ' ya está en stock.\n\nNo se puede registrar dos veces la misma caja.');
     return;
   }
-  if (dejaSorti && !isMagasinero) {
+  if (dejaRecu && !isMagasinero) {
     alert('⛔ El lote ' + num + ' ya fue retirado del stock.\n\nSolo el Magasinero puede autorizar una nueva recepción con este número.');
     return;
   }
@@ -2925,10 +3000,6 @@ function saveRec() {
 
     DB.entrees.push({ prod, nb, num, emp, feuilles, date: new Date().toISOString() });
     logMouvement('Entrée', num, prod + ' · ' + nb + ' caja(s) · ' + feuilles + ' hojas' + (emp ? ' · 📍' + emp : ''));
-
-    if (!DB.stock[prod]) DB.stock[prod] = { f: 0, c: 0 };
-    DB.stock[prod].f += feuilles;
-    DB.stock[prod].c += nb;
 
     // Mémorise le FPC pour cette référence
     const parsed2 = parseProductCode(prod);
@@ -2980,19 +3051,20 @@ function renderCasse() {
   document.getElementById('casseList').innerHTML = html;
 }
 
-function saveCasse() {
+async function saveCasse() {
   const num = document.getElementById('casseNum').value.trim();
   const qty = parseInt(document.getElementById('casseQty').value) || 1;
   const prodScanned = document.getElementById('casseProd').value.trim();
 
   if (!num) { alert('Por favor ingrese o escanee el N° de lote'); return; }
 
-  // ⛔ Lote déjà sorti
-  const sortie = DB.sorties.find(s => s.num === num);
-  if (sortie) {
-    const tipo = sortie.tipo || 'Salida';
-    const dest = sortie.pedido ? 'Pedido ' + sortie.pedido : (sortie.client || '');
-    alert('⛔ OPERACIÓN BLOQUEADA\n\nEl lote ' + num + ' ya fue retirado del stock.\nTipo: ' + tipo + (dest ? ' — ' + dest : '') + '\n\nNo se puede declarar una rotura sobre un lote ya salido.');
+  // Lote déjà sorti : la casse (transport, client) est notée après
+  // confirmation. Le stock ne bouge pas, une caisse sortie compte zéro.
+  // Un lote retiré à la main reste bloqué : il n'est parti nulle part.
+  const lote = getLote(num);
+  const sortie = lote && lote.cierre;
+  if (sortie && sortie.type === 'Suppression') {
+    alert('⛔ OPERACIÓN BLOQUEADA\n\nEl lote ' + num + ' fue retirado del stock por el Magasinero.');
     return;
   }
 
@@ -3002,7 +3074,7 @@ function saveCasse() {
   const prodLabel = prodScanned || entry.prod;
   const hojasInit   = getHojasInit(num);
   const totalCasses  = getTotalCasses(num);
-  const hojasConformes = Math.max(0, hojasInit - totalCasses);
+  const hojasConformes = getHojasConformes(num);
 
   // ⛔ Validation : ne peut pas casser plus que les feuilles conformes
   if (qty > hojasConformes) {
@@ -3017,18 +3089,25 @@ function saveCasse() {
 
   if (qty <= 0) { alert('⛔ La cantidad debe ser mayor que 0.'); return; }
 
-  const hojasRestantes = hojasConformes - qty;
-
-  // Met à jour le stock avec les feuilles conformes recalculées
-  if (DB.stock[entry.prod]) {
-    DB.stock[entry.prod].f = Math.max(0, DB.stock[entry.prod].f - qty);
+  if (sortie) {
+    const tipo = sortie.tipo || 'Salida';
+    const dest = sortie.pedido ? 'Pedido ' + sortie.pedido : (sortie.client || '');
+    const ok = await mostrarConfirm(
+      'El lote ' + num + ' ya salió del stock.\n' +
+      tipo + (dest ? ' — ' + dest : '') + ' · ' + new Date(sortie.date).toLocaleDateString('es-ES') + '\n\n' +
+      '¿Registrar ' + qty + ' hoja(s) rota(s) después de la salida?\nEl stock no cambiará.',
+      '⚠️', 'Registrar', 'Cancelar');
+    if (!ok) return;
   }
+
+  const hojasRestantes = hojasConformes - qty;
 
   DB.casses.push({ num, qty, prod: prodLabel, date: new Date().toISOString() });
   logMouvement('Casse', num,
     prodLabel + ' · Hojas init: ' + hojasInit +
     ' · Rotas: -' + qty +
-    ' · Conformes restantes: ' + hojasRestantes
+    ' · Conformes restantes: ' + hojasRestantes +
+    (sortie ? ' · Después de la salida, stock sin cambio' : '')
   );
 
   saveDB();
@@ -3039,7 +3118,7 @@ function saveCasse() {
 
   renderCasse();
   envoyerEmailCasse(prodLabel, num, qty, hojasRestantes);
-  alert('💥 Rotura declarada\nProducto: ' + prodLabel + '\nHojas iniciales: ' + hojasInit + '\nHojas rotas: ' + qty + '\nHojas conformes restantes: ' + hojasRestantes + '\n\n📧 Email enviado al responsable.');
+  alert('💥 Rotura declarada\nProducto: ' + prodLabel + '\nHojas iniciales: ' + hojasInit + '\nHojas rotas: ' + qty + '\nHojas conformes restantes: ' + hojasRestantes + (sortie ? '\nLote ya salido: el stock no cambia.' : '') + '\n\n📧 Email enviado al responsable.');
 }
 
 // Ouvre l'app email du téléphone avec un message pré-rempli pour le responsable.
@@ -3301,17 +3380,15 @@ function saveSortie() {
   }
 
   const prod = entry.prod;
-  const hojas = entry.feuilles;
+  // Hojas réellement dans la caisse, roturas déjà retirées. Enregistrer la
+  // quantité reçue comptait les roturas une seconde fois.
+  const hojas = getHojasConformes(num);
   const nb = entry.nb;
 
-  if (!DB.stock[prod] || DB.stock[prod].f < hojas) {
-    alert('⚠️ Stock insuficiente para este producto (' + prod + ')');
+  if (!estaEnStock(num)) {
+    alert('⛔ El lote ' + num + ' ya fue RETIRADO del stock.');
     return;
   }
-
-  // Décrémenter le stock
-  DB.stock[prod].f -= hojas;
-  DB.stock[prod].c -= nb;
 
   DB.sorties.push({ prod, num, feuilles: hojas, nb, client, date: new Date().toISOString() });
   logMouvement('Sortie', num, prod + ' · -' + hojas + ' hojas' + (client ? ' · 👤' + client : ''));
@@ -3337,15 +3414,13 @@ function saveSortie() {
 // Retourne les contenants actifs (reçus, pas sortis) pour un produit, avec leur
 // quantité de hojas RESTANTE (= reçu - cassé), pas la quantité initiale.
 function getContenantsActifs(prod) {
-  return DB.entrees
-    .filter(e => e.prod === prod)
-    .filter(e => !DB.sorties.some(s => s.num === e.num))
-    .map(e => {
-      return Object.assign({}, e, {
-        feuilles: getHojasInit(e.num),
-        hojasConformes: getHojasConformes(e.num)
-      });
-    });
+  const lotes = getLotes();
+  return DB.entrees.filter(e => e.prod === prod).map(e => {
+    const l = cicloDeEntrada(lotes, e);
+    return l.recepcion === e && !l.cierre
+      ? Object.assign({}, e, { feuilles: l.init, hojasConformes: l.conformes })
+      : null;
+  }).filter(Boolean);
 }
 
 function renderStock() {
@@ -3367,10 +3442,10 @@ function renderStock() {
 
   // ── Valeurs uniques pour chaque colonne filtrable ──
   const getMvtOp = e => { const m = DB.mouvements.find(m => m.num === e.num && m.type === 'Entrée'); return m ? m.operateur : '—'; };
-  const getEstado = e => DB.sorties.some(s => s.num === e.num) ? 'Salida' : 'En Stock';
+  const lotes = getLotes();
+  const getEstado = e => cicloDeEntrada(lotes, e).cierre ? 'Salida' : 'En Stock';
   const getRotura = e => {
-    const ct = DB.casses.filter(c => c.num === e.num).reduce((s,c) => s+(Number(c.qty)||0), 0);
-    return ct > 0 ? 'Sí' : 'No';
+    return cicloDeEntrada(lotes, e).rotas > 0 ? 'Sí' : 'No';
   };
 
   const uValsStock = {
@@ -3445,14 +3520,15 @@ function renderStock() {
     '</tr></thead><tbody>';
 
   filtered.forEach((e, idx) => {
+    const lote = cicloDeEntrada(lotes, e);
     const hojasInit = Number(e.feuilles) || 0;
-    const casseTotal = DB.casses.filter(c => c.num === e.num).reduce((s,c) => s+(Number(c.qty)||0), 0);
-    const hojasConformes = Math.max(0, hojasInit - casseTotal);
+    const casseTotal = lote.rotas;
+    const hojasConformes = lote.conformes;
     const tieneCasse = casseTotal > 0;
-    const estSorti = DB.sorties.some(s => s.num === e.num);
-    const sortie = DB.sorties.find(s => s.num === e.num);
+    const sortie = lote.cierre;
+    const estSorti = !!sortie;
     const estadoHtml = estSorti
-      ? '<span style="background:#FEF3C7;color:#92400E;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;">' + ((sortie||{}).tipo || 'Salida') + '</span>'
+      ? '<span style="background:#FEF3C7;color:#92400E;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;">' + (sortie.type === 'Suppression' ? 'Retirado' : sortie.tipo || 'Salida') + '</span>'
       : '<span style="background:#D1FAE5;color:#065F46;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;">En Stock</span>';
     const mvt = DB.mouvements.find(m => m.num === e.num && m.type === 'Entrée');
     const operador = mvt ? mvt.operateur : '—';
@@ -3465,7 +3541,7 @@ function renderStock() {
       '<td style="padding:8px;color:#475569;">' + operador + '</td>' +
       '<td style="padding:8px;text-align:right;color:#0F172A;font-weight:600;">' + hojasInit + '</td>' +
       '<td style="padding:8px;text-align:center;">' + (tieneCasse ? '<span style="background:#FEE2E2;color:#991B1B;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;">💥 ' + casseTotal + ' hj</span>' : '<span style="color:#94A3B8;font-size:12px;">—</span>') + '</td>' +
-      '<td style="padding:8px;text-align:right;font-weight:700;color:' + (hojasConformes < hojasInit ? '#DC2626' : '#059669') + ';">' + hojasConformes + '</td>' +
+      '<td style="padding:8px;text-align:right;font-weight:700;color:' + (hojasConformes < hojasInit ? '#DC2626' : '#059669') + ';">' + hojasConformes + (lote.ajuste ? '<br><small style="color:#D97706;font-weight:600;">ajuste ' + (lote.ajuste > 0 ? '+' : '') + lote.ajuste + '</small>' : '') + '</td>' +
       '<td style="padding:8px;color:#475569;">' + (e.emp || '<span style="color:#CBD5E1;">—</span>') + '</td>' +
       '<td style="padding:8px;">' + estadoHtml + '</td>' +
       (isGestionnaire && !estSorti ? '<td style="padding:4px 8px;"><button onclick="removeContenantFromStock(\'' + (e.prod||'').replace(/'/g,"\\'") + '\',\'' + e.num.replace(/'/g,"\\'") + '\')" style="background:#FEE2E2;color:#DC2626;border:1px solid #FECACA;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;width:auto;margin:0;font-weight:600;">🗑️</button></td>' : (isGestionnaire ? '<td></td>' : '')) +
@@ -3516,13 +3592,10 @@ function removeContenantFromStock(prod, num) {
     return;
   }
   const entry = DB.entrees.find(e => e.prod === prod && e.num === num);
-  if (!entry || !DB.stock[prod]) return;
+  if (!entry || !estaEnStock(num)) return;
 
-  mostrarConfirm('⚠️ Retirer DÉFINITIVEMENT le contenant ' + num + ' (' + entry.feuilles + ' hojas) du stock ?\nCette action est irreversible.').then(function(_ok) {
+  mostrarConfirm('⚠️ Retirer DÉFINITIVEMENT le contenant ' + num + ' (' + getHojasConformes(num) + ' hojas) du stock ?\nCette action est irreversible.').then(function(_ok) {
     if (!_ok) return;
-    DB.stock[prod].f -= entry.feuilles;
-    DB.stock[prod].c -= entry.nb;
-    if (DB.stock[prod].f <= 0) delete DB.stock[prod];
     logMouvement('Suppression', num, prod + ' · retirado del stock por el Magasinero');
     saveDB();
     renderStock();
@@ -3543,7 +3616,6 @@ function removeProductFromStock(prod) {
     'Cette action est irreversible.';
   mostrarConfirm(confirmMsg).then(function(_ok) {
     if (!_ok) return;
-    delete DB.stock[prod];
     getContenantsActifs(prod).forEach(c => {
       logMouvement('Suppression', c.num, prod + ' · retirado del stock por el Magasinero');
     });
@@ -3662,10 +3734,12 @@ function exportStockCSV() {
   const headers = ['Referencia', 'N° Lote', 'Fecha Entrada', 'Operador', 'Hojas Iniciales', 'Declaración Rotura', 'Hojas Conformes', 'Ubicación', 'Estado'];
   const rows = [];
 
+  const lotes = getLotes();
   DB.entrees.forEach(e => {
-    const hojasConformes = getHojasConformes(e.num);
-    const casseTotal = getTotalCasses(e.num);
-    const estSorti = DB.sorties.some(s => s.num === e.num);
+    const lote = cicloDeEntrada(lotes, e);
+    const hojasConformes = lote.conformes;
+    const casseTotal = lote.rotas;
+    const estSorti = !!lote.cierre;
     const mvt = DB.mouvements.find(m => m.num === e.num && m.type === 'Entrée');
     rows.push([
       e.prod || '',
@@ -3721,8 +3795,9 @@ function exportHistoriqueCSV() {
 function imprimirFichaEntrada(idx) {
   const e = DB.entrees[idx];
   if (!e) return;
-  const casseTotal = DB.casses.filter(c => c.num === e.num).reduce((s,c) => s + c.qty, 0);
-  const hojasConf = Math.max(0, e.feuilles - casseTotal);
+  const lote = cicloDeEntrada(getLotes(), e);
+  const casseTotal = lote.rotas;
+  const hojasConf = lote.conformes;
   const mvt = DB.mouvements.find(m => m.num === e.num && m.type === 'Entrée');
   const op = mvt ? mvt.operateur : '—';
   const fecha = new Date(e.date).toLocaleString('es-ES');
@@ -3893,10 +3968,12 @@ function exportStockPDF() {
   const headers = ['Referencia', 'N° Lote', 'Fecha Entrada', 'Operador', 'Hojas Iniciales', 'Declaración Rotura', 'Hojas Conformes', 'Ubicación', 'Estado'];
   let tableHTML = '<table><thead><tr>' + headers.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>';
 
+  const lotes = getLotes();
   DB.entrees.forEach(e => {
-    const casseTotal = DB.casses.filter(c => c.num === e.num).reduce((s,c) => s + c.qty, 0);
-    const conf = Math.max(0, e.feuilles - casseTotal);
-    const estSorti = DB.sorties.some(s => s.num === e.num);
+    const lote = cicloDeEntrada(lotes, e);
+    const casseTotal = lote.rotas;
+    const conf = lote.conformes;
+    const estSorti = !!lote.cierre;
     const mvt = DB.mouvements.find(m => m.num === e.num && m.type === 'Entrée');
     const op = mvt ? mvt.operateur : '—';
     tableHTML += '<tr>' +
@@ -3968,10 +4045,12 @@ function searchStockByLote() {
 
   let html = '<div style="margin-bottom:8px; font-size:13px; color:#555;">' + matches.length + ' resultado(s) para <strong>' + query + '</strong></div>';
 
+  const lotes = getLotes();
   matches.forEach(e => {
-    const casseTotal = DB.casses.filter(c => c.num === e.num).reduce((s,c) => s + c.qty, 0);
-    const hojasConf = Math.max(0, e.feuilles - casseTotal);
-    const estSorti = DB.sorties.some(s => s.num === e.num);
+    const lote = cicloDeEntrada(lotes, e);
+    const casseTotal = lote.rotas;
+    const hojasConf = lote.conformes;
+    const estSorti = !!lote.cierre;
     const mvt = DB.mouvements.find(m => m.num === e.num && m.type === 'Entrée');
     const op = mvt ? mvt.operateur : '—';
     const estadoColor = estSorti ? '#cc6600' : '#00aa44';
@@ -4131,7 +4210,11 @@ function crearInventario() {
   }
 
   // Génère les lignes à compter depuis DB.entrees
-  let entreesFiltrees = DB.entrees.filter(e => !DB.sorties.some(s => s.num === e.num));
+  const lotes = getLotes();
+  let entreesFiltrees = DB.entrees.filter(e => {
+    const l = cicloDeEntrada(lotes, e);
+    return l.recepcion === e && !l.cierre;
+  });
 
   if (tipo === 'referencia') {
     entreesFiltrees = entreesFiltrees.filter(e => (e.prod||'').toLowerCase().includes(filtroValor.toLowerCase()));
@@ -4146,8 +4229,7 @@ function crearInventario() {
 
   const invId = 'INV-' + String(DB.inventaires.length + 1).padStart(4, '0');
   const lignes = entreesFiltrees.map(e => {
-    const casseTotal = DB.casses.filter(c => c.num === e.num).reduce((s,c) => s+(Number(c.qty)||0), 0);
-    const teorico = Math.max(0, (Number(e.feuilles)||0) - casseTotal);
+    const teorico = cicloDeEntrada(lotes, e).conformes;
     return {
       num: e.num,
       prod: e.prod || '—',
@@ -4324,23 +4406,16 @@ function validarInventario() {
   // Met à jour le stock avec les quantités physiques
   inv.lignes.forEach(l => {
     if (l.ecart !== 0 && l.fisico !== null) {
-      // Met à jour dans DB.entrees
-      const e = DB.entrees.find(en => en.num === l.num);
-      if (e) {
-        const ancienFeuilles = Number(e.feuilles) || 0;
-        e.feuilles = l.fisico;
-
-        // Ajuste DB.stock
-        if (e.prod && DB.stock[e.prod]) {
-          DB.stock[e.prod].f = Math.max(0, DB.stock[e.prod].f + (l.fisico - ancienFeuilles));
-        }
-
-        // Log correction
+      // Corrección fechada : la recepción original no se modifica.
+      // Reemplazar e.feuilles por la cantidad física restaba otra vez las
+      // roturas del lote, ya descontadas del teórico.
+      if (DB.entrees.some(en => en.num === l.num)) {
         logMouvement('Système', l.num,
           'INVENTARIO ' + inv.id + ' · ' + l.prod +
           ' · Ajuste: ' + (l.ecart > 0 ? '+' : '') + l.ecart + ' hj' +
           (l.comentario ? ' · ' + l.comentario : '')
         );
+        Object.assign(DB.mouvements[DB.mouvements.length - 1], { correction: true, qty: l.ecart, inventario: inv.id });
       }
     }
   });
@@ -5007,7 +5082,6 @@ function restaurarBackup(event) {
     try {
       const data = JSON.parse(e.target.result);
       if (!data.DB) { alert('❌ Archivo inválido.'); return; }
-      DB.stock = data.DB.stock || {};
       DB.entrees = data.DB.entrees || [];
       DB.casses = data.DB.casses || [];
       DB.sorties = data.DB.sorties || [];
